@@ -35,7 +35,7 @@ final class AppModel {
         playbooks.bind(forensic: forensic)
         sensors.bind(fusion: fusion, forensic: forensic)
         playbooks.loadBundled()
-        forensic.record(category: "system", summary: "Finch Mobile 3.2 (build 52) boot")
+        forensic.record(category: "system", summary: "Finch Mobile 3.2 (build 53) boot")
     }
 
     func refreshFusion() {

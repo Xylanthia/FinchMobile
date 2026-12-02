@@ -753,7 +753,8 @@
         "212"
       ],
       "search_url": "https://sdat.dat.maryland.gov/RealProperty/Pages/default.aspx?q={q}",
-      "gis_url": "https://geodata.baltimorecity.gov/egis/rest/services/CityView/Realproperty_OB/MapServer/0/query",
+      "gis_url": "https://services1.arcgis.com/UWYHeuuJISiGmgXx/ArcGIS/rest/services/Real_Property_Parcel_Map/FeatureServer/0/query",
+      "gis_fallback_urls": ["https://geodata.baltimorecity.gov/egis/rest/services/CityView/Realproperty_OB/MapServer/0/query"],
       "gis_kind": "arcgis_query",
       "gis_where": "BLDG_NO='{num}' AND UPPER(ST_NAME) LIKE '%{street_name}%'",
       "gis_out_fields": "OWNER_1,OWNER_2,OWNER_3,FULLADDR,MAILTOADD,BLOCKLOT,PIN,SALEDATE,SALEPRIC,YEAR_BUILD,STRUCTAREA,LOT_SIZE,TAXBASE,DEEDBOOK,DEEDPAGE,OWNMDE,NEIGHBOR,ZIP_CODE,SDATLINK",

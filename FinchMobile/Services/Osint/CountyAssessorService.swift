@@ -13,6 +13,9 @@ enum CountyAssessorService {
         var gis_where: String?
         var gis_out_fields: String?
         var gis_owner_fields: [String]?
+        /// Extra ArcGIS query endpoints with the same schema, tried in order when `gis_url`
+        /// doesn't answer (agencies move parcel layers between hosts).
+        var gis_fallback_urls: [String]?
     }
 
     struct PortalBundle: Codable {
@@ -364,7 +367,8 @@ enum CountyAssessorService {
         into findings: inout [OsintFinding],
         actions: inout [OsintAction]
     ) async {
-        guard let base = row.gis_url, !base.isEmpty else { return }
+        let bases = ([row.gis_url ?? ""] + (row.gis_fallback_urls ?? [])).filter { !$0.isEmpty }
+        guard !bases.isEmpty else { return }
         let street = comps.street.isEmpty ? comps.raw : comps.street
         let num = streetNumber(street)
         let sname = streetNameCore(street, city: comps.city)
@@ -378,26 +382,35 @@ enum CountyAssessorService {
             .replacingOccurrences(of: "{zip}", with: comps.zip)
 
         let outFields = row.gis_out_fields ?? "*"
-        var urlComps = URLComponents(string: base)
-        urlComps?.queryItems = [
-            URLQueryItem(name: "where", value: whereClause),
-            URLQueryItem(name: "outFields", value: outFields),
-            URLQueryItem(name: "returnGeometry", value: "false"),
-            URLQueryItem(name: "f", value: "json")
-        ]
-        guard let url = urlComps?.url else { return }
-        let pivot = url.absoluteString
-
-        let (code, data) = await OsintHTTP.get(url: url)
-        guard code == 200, let obj = OsintHTTP.jsonObject(data) as? [String: Any],
-              let feats = obj["features"] as? [[String: Any]], let first = feats.first,
-              let attrs = first["attributes"] as? [String: Any] else {
+        var pivot = ""
+        var lastCode = 0
+        var found: [String: Any]?
+        for base in bases {
+            var urlComps = URLComponents(string: base)
+            urlComps?.queryItems = [
+                URLQueryItem(name: "where", value: whereClause),
+                URLQueryItem(name: "outFields", value: outFields),
+                URLQueryItem(name: "returnGeometry", value: "false"),
+                URLQueryItem(name: "f", value: "json")
+            ]
+            guard let url = urlComps?.url else { continue }
+            if pivot.isEmpty { pivot = url.absoluteString }
+            let (code, data) = await OsintHTTP.get(url: url)
+            lastCode = code
+            guard code == 200, let obj = OsintHTTP.jsonObject(data) as? [String: Any],
+                  let feats = obj["features"] as? [[String: Any]] else { continue }
+            // This layer answered; a fallback host would only return the same data (or time out).
+            pivot = url.absoluteString
+            found = feats.first?["attributes"] as? [String: Any]
+            break
+        }
+        guard let attrs = found else {
             findings.append(OsintFinding(
                 source: "gis",
                 kind: "note",
-                value: "ArcGIS query returned no parcel (HTTP \(code))",
+                value: "County parcel layer returned no owner record (HTTP \(lastCode))",
                 relevance: "static",
-                url: pivot
+                url: pivot.isEmpty ? nil : pivot
             ))
             return
         }
