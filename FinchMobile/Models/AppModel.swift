@@ -12,6 +12,7 @@ final class AppModel {
     var statusMessage: String = ""
     var showPersistSheet: Bool = false
 
+    let bleScanner = BLEScannerService()
     let glassPipeline = GlassFabricPipeline()
     let vaultManager = VaultManager()
     let settings = SettingsStore()
@@ -19,11 +20,31 @@ final class AppModel {
     var caseSeeds: [CaseSeed] = []
     var lastKind: PipelineKind = .auto
 
+    let fusion = TrackFusionEngine()
     let consent = ConsentGate()
     let forensic = ForensicLogger()
+    let drone = DroneModuleService()
+    let mesh = MeshCoordinator()
+    let playbooks = PlaybookEngine()
+    let sensors = SensorHub()
 
     init() {
-        forensic.record(category: "system", summary: "Finch Mobile 3.2 (build 54 — OSINT + cyber intel) boot")
+        fusion.bind(forensic: forensic)
+        drone.bind(consent: consent, forensic: forensic)
+        mesh.bind(fusion: fusion, forensic: forensic)
+        playbooks.bind(forensic: forensic)
+        sensors.bind(fusion: fusion, forensic: forensic)
+        playbooks.loadBundled()
+        forensic.record(category: "system", summary: "Finch Mobile 3.2 (build 53) boot")
+    }
+
+    func refreshFusion() {
+        fusion.ingestBLE(bleScanner.sortedDevices)
+        if let hosts = glassPipeline.report?.hosts {
+            fusion.ingestHosts(hosts)
+        }
+        drone.refresh(from: fusion.sortedTracks)
+        playbooks.evaluate(tracks: fusion.sortedTracks)
     }
 
     func clearEphemeral() {
@@ -39,16 +60,18 @@ final class AppModel {
 @Observable
 final class ReportContainer {
     var glassReport: GlassFabricReport?
+    var bleSnapshot: [BLEDevice] = []
     var osint: OsintReport?
     var title: String = ""
     var createdAt: Date = Date()
 
     var isEmpty: Bool {
-        glassReport == nil && osint == nil
+        glassReport == nil && bleSnapshot.isEmpty && osint == nil
     }
 
     func clear() {
         glassReport = nil
+        bleSnapshot = []
         osint = nil
         title = ""
         createdAt = Date()
@@ -59,6 +82,7 @@ final class ReportContainer {
             title: title.isEmpty ? "Glass Fabric \(ISO8601DateFormatter().string(from: createdAt))" : title,
             createdAt: createdAt,
             glass: glassReport,
+            ble: bleSnapshot,
             osint: osint
         )
         let encoder = JSONEncoder()
@@ -72,5 +96,6 @@ struct PersistEnvelope: Codable {
     var title: String
     var createdAt: Date
     var glass: GlassFabricReport?
+    var ble: [BLEDevice]?
     var osint: OsintReport?
 }

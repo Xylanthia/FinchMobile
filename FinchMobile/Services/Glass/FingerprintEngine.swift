@@ -176,7 +176,7 @@ enum OUIFallback {
 }
 
 /// Passive Flock Safety / Raven / Penguin / Pigvision recognition (flock-back style).
-/// Matches LAN OUI / hostname / banners / fingerprint tags.
+/// iOS can match BLE names + Raven GATT UUIDs + LAN OUI/hostname — not Wi‑Fi probe sniffing.
 enum FlockCameraDetector {
     struct Hit: Hashable {
         var vendor: String
@@ -184,6 +184,82 @@ enum FlockCameraDetector {
         var confidence: String
         var reason: String
         var badge: String { "\(vendor.uppercased()) · ALPR" }
+    }
+
+    /// BLE local-name patterns (exact/contains) from flock-back.
+    static let bleNameNeedles: [String] = [
+        "fs ext battery",
+        "flock",
+        "penguin",
+        "pigvision"
+    ]
+
+    /// Raven custom GATT short UUIDs (firmware 1.2.0+).
+    static let ravenServiceShorts: Set<String> = [
+        "3100", "3200", "3300", "3400", "3500"
+    ]
+
+    static func matchBLE(_ device: BLEDevice) -> Hit? {
+        let nameBlob = [device.gattDeviceName, device.localName, device.name]
+            .compactMap { $0?.lowercased() }
+            .joined(separator: " ")
+
+        if nameBlob.contains("fs ext battery") {
+            return Hit(
+                vendor: "Flock Safety",
+                model: "FS Ext Battery",
+                confidence: "high",
+                reason: "BLE local name matches Flock Safety Extended Battery advertisement."
+            )
+        }
+        if nameBlob.contains("pigvision") {
+            return Hit(
+                vendor: "Pigvision",
+                model: "Surveillance",
+                confidence: "high",
+                reason: "BLE local name matches Pigvision surveillance advertisement."
+            )
+        }
+        if nameBlob.contains("penguin") {
+            return Hit(
+                vendor: "Penguin",
+                model: "Surveillance / LPR",
+                confidence: "high",
+                reason: "BLE local name matches Penguin surveillance advertisement."
+            )
+        }
+        // Whole-word Flock Safety only. "[TV] Flocka" / Samsung TVs must not match.
+        if FlockCameraDetector.nameLooksLikeFlockSafety(nameBlob) {
+            return Hit(
+                vendor: "Flock Safety",
+                model: "ALPR / LPR",
+                confidence: "high",
+                reason: "BLE local name matches Flock Safety advertisement."
+            )
+        }
+
+        let shorts = Set(
+            (device.serviceUUIDs + device.overflowServiceUUIDs + Array(device.serviceData.keys))
+                .map { BLEFriendlyIdentity.normalizeUUID($0) }
+        )
+        let ravenHits = shorts.intersection(ravenServiceShorts)
+        if ravenHits.count >= 2 {
+            return Hit(
+                vendor: "Raven",
+                model: "LPR Camera",
+                confidence: "high",
+                reason: "Raven GATT services \(ravenHits.sorted().joined(separator: ", ")) — GPS/power/network/upload class."
+            )
+        }
+        if ravenHits.count == 1 {
+            return Hit(
+                vendor: "Raven",
+                model: "LPR Camera (possible)",
+                confidence: "medium",
+                reason: "Raven-class GATT service \(ravenHits.first!) advertised."
+            )
+        }
+        return nil
     }
 
     static func matchHost(_ host: IoTHost) -> Hit? {
@@ -271,5 +347,192 @@ enum FlockCameraDetector {
         if t.contains("alpr") && !t.contains("[tv]") { return true }
         if t.contains("raven") && (t.contains("lpr") || t.contains("alpr")) { return true }
         return false
+    }
+}
+
+enum PhoneDetector {
+    struct Hit {
+        var title: String
+        var reason: String
+        var confidence: String
+    }
+
+    static func nameBlob(_ device: BLEDevice) -> String {
+        [device.gattDeviceName, device.localName, device.name]
+            .compactMap { $0?.lowercased() }
+            .joined(separator: " ")
+    }
+
+    static func isAudioAccessory(_ t: String) -> Bool {
+        t.contains("buds") || t.contains("airpods") || t.contains("earbud") || t.contains("headset")
+            || t.contains("headphone") || t.contains("beats") || t.contains("freebuds")
+    }
+
+    static func isWatch(_ t: String) -> Bool {
+        t.contains("watch") || t.contains("galaxy watch") || t.contains("apple watch") || t.contains("pixel watch")
+    }
+
+    static func matchBLE(_ device: BLEDevice) -> Hit? {
+        let t = nameBlob(device)
+        if isAudioAccessory(t) || isWatch(t) { return nil }
+
+        if t.contains("iphone") {
+            return Hit(title: device.broadcastName ?? "iPhone", reason: "Broadcast name contains iPhone.", confidence: "high")
+        }
+        if t.contains("ipad") {
+            return Hit(title: device.broadcastName ?? "iPad", reason: "Broadcast name contains iPad.", confidence: "high")
+        }
+        if BLEFriendlyIdentity.matches(t, ["pixel fold", "pixel tablet", "pixel 6", "pixel 7", "pixel 8", "pixel 9"])
+            || (t.contains("pixel") && !t.contains("buds") && !t.contains("watch") && !t.contains("stand")) {
+            if t.contains("pixel") {
+                return Hit(title: device.broadcastName ?? "Pixel phone", reason: "Broadcast name looks like a Pixel phone, not buds/watch.", confidence: "high")
+            }
+        }
+        if t.contains("galaxy s") || t.contains("galaxy z") || t.contains("galaxy note") || t.contains("galaxy fold")
+            || t.contains("galaxy tab") || t.contains("galaxy a") || t.hasPrefix("sm-") || t.contains(" sm-") {
+            return Hit(title: device.broadcastName ?? "Galaxy phone/tablet", reason: "Samsung Galaxy phone/tablet name pattern.", confidence: "high")
+        }
+        if BLEFriendlyIdentity.matches(t, ["oneplus", "nothing phone", "motorola", "moto g", "moto razr", "redmi note", "poco ", "oppo ", "vivo ", "realme", "honor magic", "sony xperia"]) {
+            return Hit(title: device.broadcastName ?? "Android phone", reason: "Broadcast name matches a phone OEM model pattern.", confidence: "high")
+        }
+
+        if device.manufacturerCompanyId == 0x004C {
+            let payload = BLEValueExplainer.parseHex(device.manufacturerDataHex ?? "")
+            if payload.first == 0x10 {
+                return Hit(title: device.broadcastName ?? "iPhone / iPad (Nearby Info)", reason: "Apple Continuity type 0x10 Nearby Info — phone/tablet, not AirTag/AirPods.", confidence: "high")
+            }
+            if payload.first == 0x0D || payload.first == 0x0E {
+                return Hit(title: device.broadcastName ?? "iPhone Instant Hotspot", reason: "Apple Instant Hotspot Continuity — typically an iPhone.", confidence: "medium")
+            }
+            if payload.first == 0x05 {
+                return Hit(title: device.broadcastName ?? "iPhone AirDrop", reason: "Apple AirDrop Continuity — typically iPhone/iPad.", confidence: "medium")
+            }
+        }
+
+        let shorts = Set(
+            (device.serviceUUIDs + device.overflowServiceUUIDs + Array(device.serviceData.keys))
+                .map { BLEFriendlyIdentity.normalizeUUID($0) }
+        )
+        if shorts.contains("FD6F") {
+            return Hit(title: device.broadcastName ?? "Phone (Exposure Notification)", reason: "Service FD6F Exposure Notification — almost always a phone OS.", confidence: "medium")
+        }
+        return nil
+    }
+}
+
+enum BeaconDetector {
+    static func matchBLE(_ device: BLEDevice) -> Bool {
+        let shorts = Set(
+            (device.serviceUUIDs + device.overflowServiceUUIDs + Array(device.serviceData.keys))
+                .map { BLEFriendlyIdentity.normalizeUUID($0) }
+        )
+        if shorts.contains("FEAA") { return true }
+        if device.manufacturerCompanyId == 0x004C {
+            let payload = BLEValueExplainer.parseHex(device.manufacturerDataHex ?? "")
+            if payload.first == 0x02, payload.count >= 21 { return true }
+        }
+        if let name = device.broadcastName?.lowercased(), name.contains("ibeacon") || name.contains("eddystone") || name.contains("estimote") {
+            return true
+        }
+        return false
+    }
+}
+
+enum ComputerDetector {
+    static func matchBLE(_ device: BLEDevice) -> Bool {
+        let t = [device.gattDeviceName, device.localName, device.name]
+            .compactMap { $0?.lowercased() }
+            .joined(separator: " ")
+        if BLEFriendlyIdentity.matches(t, ["macbook", "imac", "mac mini", "mac studio", "mac pro", "thinkpad", "latitude", "surface laptop", "surface pro", "windows"]) {
+            return true
+        }
+        if device.manufacturerCompanyId == 0x0006 {
+            let payload = BLEValueExplainer.parseHex(device.manufacturerDataHex ?? "")
+            if payload.first == 0x01 { return true }
+        }
+        if device.manufacturerCompanyId == 0x004C {
+            let payload = BLEValueExplainer.parseHex(device.manufacturerDataHex ?? "")
+            if payload.first == 0x0C, t.contains("mac") { return true }
+        }
+        return false
+    }
+}
+
+enum GamingDetector {
+    static func matchBLE(_ device: BLEDevice) -> Bool {
+        let t = [device.gattDeviceName, device.localName, device.name]
+            .compactMap { $0?.lowercased() }
+            .joined(separator: " ")
+        return BLEFriendlyIdentity.matches(t, [
+            "dualsense", "dualshock", "wireless controller", "xbox", "joy-con", "joycon",
+            "nintendo", "pro controller", "stadia", "steam deck", "dualsense edge"
+        ])
+    }
+}
+
+enum AutomotiveDetector {
+    struct Hit {
+        var title: String
+        var reason: String
+        var confidence: String
+    }
+
+    static func blob(_ device: BLEDevice) -> String {
+        [device.gattDeviceName, device.localName, device.name]
+            .compactMap { $0?.lowercased() }
+            .joined(separator: " ")
+    }
+
+    static func matchBLE(_ device: BLEDevice) -> Hit? {
+        let t = blob(device)
+
+        if BLEFriendlyIdentity.matches(t, [
+            "jeep", "uconnect", "wrangler", "gladiator", "cherokee", "grand cherokee",
+            "wagoneer", "compass", "renegade", "gladiator", "ram 1500", "ram 2500", "ram 3500",
+            "dodge", "chrysler", "stellantis"
+        ]) {
+            return Hit(
+                title: device.broadcastName ?? "Stellantis / Jeep / Uconnect",
+                reason: "Name matches Jeep / Uconnect / RAM / Dodge / Chrysler.",
+                confidence: "high"
+            )
+        }
+
+        if BLEFriendlyIdentity.matches(t, [
+            "tesla", "carplay", "android auto", "onstar", "sync ", "fordpass", "bluelink",
+            "uvo ", "hyundai", "kia ", "bmw", "mini cooper", "mercedes", "mbux", "audi ",
+            "vw ", "carnet", "car-net", "hondalink", "toyota", "lexus", "subaru", "mazda",
+            "gm ", "chevrolet", "silverado", "gmc ", "cadillac", "nissan", "infiniti",
+            "volvo", "polestar", "rivian", "lucid", "cybertruck"
+        ]) {
+            return Hit(
+                title: device.broadcastName ?? "Vehicle Bluetooth",
+                reason: "Broadcast name matches a vehicle / infotainment brand.",
+                confidence: "high"
+            )
+        }
+
+        if BLEFriendlyIdentity.matches(t, [
+            "obd", "elm327", "veepeak", "vgate", "viecar", "carista", "nonda", "bafx",
+            "konnwei", "obdlink", "fixd", "torque"
+        ]) {
+            return Hit(
+                title: device.broadcastName ?? "OBD / car dongle",
+                reason: "BLE OBD adapter name — car diagnostic dongle, not the radio.",
+                confidence: "high"
+            )
+        }
+
+        if device.manufacturerCompanyId == 0x0A7C {
+            return Hit(title: "TPMS sensor", reason: "Bluetooth company ID 0x0A7C (TPMS).", confidence: "high")
+        }
+        if device.manufacturerCompanyId == 0x0175 {
+            return Hit(
+                title: device.broadcastName ?? "Tesla-company BLE",
+                reason: "Tesla Bluetooth company ID 0x0175. Could be the car or a Tesla accessory.",
+                confidence: "medium"
+            )
+        }
+        return nil
     }
 }

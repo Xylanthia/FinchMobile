@@ -94,6 +94,7 @@ struct EngageView: View {
             .onChange(of: app.glassPipeline.isRunning) { _, running in
                 if !running {
                     syncReport()
+                    app.refreshFusion()
                 }
             }
             .onChange(of: app.glassPipeline.progressText) { _, text in
@@ -202,6 +203,13 @@ struct EngageView: View {
                 engage()
             }
             .buttonStyle(FinchOutlineButtonStyle())
+
+            Button("Nearby Bluetooth") {
+                app.engageQuery = "scan ble"
+                app.selectedPipeline = .ble
+                engage()
+            }
+            .buttonStyle(FinchOutlineButtonStyle())
             Spacer()
         }
         .padding(.horizontal)
@@ -239,6 +247,12 @@ struct EngageView: View {
         app.lastKind = kind
         rememberSeed(kind, app.engageQuery)
         switch kind {
+        case .ble:
+            app.statusMessage = "Opening Nearby Bluetooth…"
+            app.bleScanner.continuousMode = true
+            app.bleScanner.start()
+            app.reportContainer.bleSnapshot = app.bleScanner.sortedDevices
+            app.reportContainer.title = "Nearby Bluetooth"
         case .glassFabric, .auto:
             app.statusMessage = "Dispatch → Glass Fabric"
             app.glassPipeline.engage(query: app.engageQuery.isEmpty ? "scan my network" : app.engageQuery)
@@ -268,7 +282,7 @@ struct EngageView: View {
         syncReport()
         guard let report = app.glassPipeline.report else { return }
         do {
-            let data = try SentinelExporter.json(from: report)
+            let data = try SentinelExporter.json(from: report, ble: app.bleScanner.sortedDevices)
             SentinelExporter.share(data: data, filename: "sentinel-\(Int(Date().timeIntervalSince1970)).json")
         } catch {
             app.statusMessage = "Export failed: \(error.localizedDescription)"
@@ -283,6 +297,7 @@ struct EngageView: View {
         if let o = app.osintEngine.report {
             app.reportContainer.osint = o
         }
+        app.reportContainer.bleSnapshot = app.bleScanner.sortedDevices
         persistTitle = app.reportContainer.title.isEmpty ? "Finch report" : app.reportContainer.title
         showPersist = true
     }

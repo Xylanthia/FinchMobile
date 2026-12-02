@@ -225,6 +225,11 @@ enum KeychainStore {
 
 @Observable
 final class SettingsStore {
+    var continuousBLEDefault: Bool {
+        get { UserDefaults.standard.object(forKey: "continuousBLE") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "continuousBLE") }
+    }
+
     var mqttUsername: String {
         get { UserDefaults.standard.string(forKey: "mqttUser") ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: "mqttUser") }

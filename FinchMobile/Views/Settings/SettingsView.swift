@@ -12,6 +12,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("BLE") {
+                    Toggle("Continuous scan by default", isOn: Bindable(app.settings).continuousBLEDefault)
+                        .tint(FinchTheme.cyan)
+                }
+
                 Section("Finch backend (same results as web app)") {
                     TextField("Backend URL", text: Bindable(app.settings).finchBackendURL)
                         .font(FinchTheme.mono)
@@ -27,12 +32,15 @@ struct SettingsView: View {
                 }
 
                 Section("About") {
-                    Text("Finch Mobile 3.2 (build 54) · OSINT + cyber intel")
+                    Text("Finch Mobile 3.2 (build 35)")
                         .font(FinchTheme.mono)
-                    Text("With a Finch backend URL set, OSINT searches use the same desktop Python engine as the web app. Without it: on-device public rails (EmailOSINT / NumlookupAPI when keyed, county assessor GIS, identity, address, plate, cyber, web3). Cyber: LAN Glass Fabric, IoT vulns / CVEs, MQTT listen.")
+                    Text("With a Finch backend URL set, OSINT searches use the same desktop Python engine as the web app. Without it: on-device public rails (EmailOSINT / NumlookupAPI when keyed, county assessor GIS, identity, address, plate, cyber, web3). Also: BLE scan, GATT read, LAN Glass, MQTT listen.")
                         .font(FinchTheme.monoSmall)
                         .foregroundStyle(.secondary)
-                    Text("Schema: finch.osint.v1 + finch.sentinel.glass.v1")
+                    Text("Ceiling: passive / read-only on stock iPhone — no BLE write, inject, jam, or Active Tx.")
+                        .font(FinchTheme.monoSmall)
+                        .foregroundStyle(.secondary)
+                    Text("Schema: finch.osint.v1 + finch.ble.survey.v2 + finch.sentinel.glass.v1")
                         .font(FinchTheme.monoSmall)
                         .foregroundStyle(.secondary)
                 }

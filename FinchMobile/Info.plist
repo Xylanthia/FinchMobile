@@ -19,7 +19,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>3.2</string>
 	<key>CFBundleVersion</key>
-	<string>54</string>
+	<string>53</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
@@ -27,8 +27,22 @@
 	</dict>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Finch continuously scans for BLE devices to provide live radar, filtering, and forensic export — including while the app is in the background during authorized assessments.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>Finch scans nearby BLE advertisers and may connect to enumerate GATT for authorized IoT assessment.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Finch uses your iPhone location to geotag collected observations and exports with GPS accuracy and timestamps, and to center the live proximity map.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Finch uses the camera for AR overlays that place RF track labels in the real world during authorized assessments.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Finch may use the microphone only when you enable Acoustic fingerprinting in Research Mode for authorized lab scenarios.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Finch scans your local network for hosts, services, IoT vulnerabilities and MQTT brokers.</string>
+	<string>Finch scans your local network and may form an encrypted operator mesh to share detection summaries.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_http._tcp</string>
@@ -40,6 +54,7 @@
 		<string>_scanner._tcp</string>
 		<string>_dacp._tcp</string>
 		<string>_raop._tcp</string>
+		<string>_finch-mesh._tcp</string>
 	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Finch uses Face ID to secure your encrypted vault.</string>
