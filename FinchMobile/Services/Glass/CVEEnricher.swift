@@ -3,9 +3,7 @@ import Foundation
 /// Maps IoT Vulns probe evidence to **real** CVE-IDs for physical red-team speed.
 /// Only emits known published CVEs — never invents IDs from prose.
 enum CVEEnricher {
-    /// Reuse path for ARIA RF fingerprints (spec §1.4.5). Routes a vendor/model/device-class
-    /// through the SAME vendor-keyed CVE packs Glass Fabric already uses, so a device gets the
-    /// same CVE flag whether Finch found it over the phone's BLE radio or ARIA found it over RF.
+    /// Routes a vendor/model/device-class through the same vendor-keyed CVE packs Glass Fabric uses.
     static func cves(vendor: String?, model: String?, deviceClass: String?) -> [CVERef] {
         let fp = FingerprintMatch(
             deviceType: deviceClass ?? "",
@@ -615,102 +613,5 @@ enum CVEEnricher {
               m.numberOfRanges > 1,
               let r = Range(m.range(at: 1), in: text) else { return nil }
         return String(text[r])
-    }
-}
-
-// MARK: - BLE Radar CVE mapping
-
-/// Maps Nearby Bluetooth (BLE Radar) device identity to real CVE-IDs for physical RT.
-enum BLECVEEnricher {
-    static func cves(for device: BLEDevice) -> [CVERef] {
-        // Advertisements do not include firmware versions. Do not invent CVE hits here.
-        _ = device
-        return []
-    }
-
-    // MARK: Packs (real CVE-IDs only)
-
-    private static let tpmsCVEs: [CVERef] = [
-        ref("CVE-2024-39081", "SMART TYRE / BLE TPMS capture-replay MITM",
-            "BLE tire-pressure apps/sensors — MITM & replay of Bluetooth auth.", "ble-tpms", "likely"),
-        ref("CVE-2025-2082", "Tesla Model 3 VCSEC RCE via TPMS certificate response",
-            "Spoofed TPMS BLE traffic → integer overflow RCE on VCSEC / CAN access.", "ble-tpms", "likely")
-    ]
-
-    private static let teslaBLE: [CVERef] = [
-        ref("CVE-2025-2082", "Tesla Model 3 VCSEC RCE via TPMS",
-            "Priority if Tesla BLE / TPMS advertisements are in range.", "ble-vehicle", "likely")
-    ]
-
-    private static let trackerCVEs: [CVERef] = [
-        ref("CVE-2020-9770", "Apple Bluetooth traffic interception (iOS/iPadOS)",
-            "Logic issue fixed in iOS 13.4 — Continuity/Find My ads still matter for tracking ops.", "ble-tracker", "check-version"),
-        ref("CVE-2019-9506", "KNOB — Bluetooth encryption key negotiation",
-            "Trackers with long-lived bonds can have encryption downgraded.", "ble-tracker", "exposure")
-    ]
-
-    private static let appleBLE: [CVERef] = [
-        ref("CVE-2020-9770", "Apple Bluetooth traffic interception",
-            "Privileged-network Bluetooth intercept on older iOS — check Continuity devices in range.", "ble-apple", "check-version"),
-        ref("CVE-2024-0230", "Apple Magic Keyboard pairing-key extraction",
-            "Physical/access accessory attack — extract BT pairing key & monitor traffic.", "ble-apple", "check-version"),
-        ref("CVE-2023-45866", "Bluetooth HID keystroke injection",
-            "If host accepts Bluetooth keyboards — inject keystrokes over the air.", "ble-apple", "check-version"),
-        ref("CVE-2019-9506", "KNOB attack against Bluetooth encryption",
-            "Still relevant against older companion phones/watches in range.", "ble-apple", "exposure")
-    ]
-
-    private static let audioBLE: [CVERef] = [
-        ref("CVE-2019-9506", "KNOB — weak Bluetooth encryption negotiation",
-            "Headphones/earbuds often stay paired with weak BR/EDR crypto.", "ble-audio", "exposure"),
-        ref("CVE-2020-0022", "Android Bluetooth High Extremely Dangerous (BlueFrag)",
-            "If the companion phone is Android nearby — BlueFrag RCE class.", "ble-audio", "check-version")
-    ]
-
-    private static let wearableBLE: [CVERef] = [
-        ref("CVE-2020-15802", "Bluetooth LE Secure Connections authentication bypass",
-            "Fitness bands often use weak LE pairing — check bonding requirements.", "ble-wearable", "check-version"),
-        ref("CVE-2019-9506", "KNOB — Bluetooth encryption key downgrade",
-            "Wearables frequently keep long-lived pairings vulnerable to key-length attacks.", "ble-wearable", "exposure")
-    ]
-
-    private static let hidBLE: [CVERef] = [
-        ref("CVE-2023-45866", "Bluetooth HID keystroke injection",
-            "Unauthenticated HID injection against hosts that accept Bluetooth keyboards.", "ble-hid", "likely"),
-        ref("CVE-2024-0230", "Apple Magic Keyboard pairing-key extraction",
-            "If this is an Apple keyboard accessory — pairing key can be extracted.", "ble-hid", "check-version")
-    ]
-
-    private static let sweyntooth: [CVERef] = [
-        ref("CVE-2020-10061", "Sweyntooth — Link Layer Length Overflow",
-            "Crashes/DoS (and worse on some SoCs) via malformed BLE LL Length.", "ble-sdk", "likely"),
-        ref("CVE-2020-10069", "Sweyntooth — Link Layer LLID deadlocks",
-            "SoftDevice / BLE stack DoS via LLID manipulation.", "ble-sdk", "likely"),
-        ref("CVE-2019-16336", "Sweyntooth — Truncated L2CAP causes hard fault",
-            "Nordic SoftDevice hard-fault via truncated L2CAP.", "ble-sdk", "check-version")
-    ]
-
-    private static let espressifBLE: [CVERef] = [
-        ref("CVE-2020-10061", "Sweyntooth-class BLE LL overflow (ESP/SDK ecosystems)",
-            "ESP32 BLE stacks historically shared Sweyntooth-class bugs — verify IDF version.", "ble-esp", "check-version")
-    ]
-
-    private static let connectableBLE: [CVERef] = [
-        ref("CVE-2017-0781", "BlueBorne — Android BNEP information disclosure",
-            "Connectable classic/BLE-adjacent Android surfaces — BlueBorne family.", "ble-connectable", "check-version"),
-        ref("CVE-2017-1000251", "BlueBorne — Linux Bluetooth stack RCE",
-            "If a Linux IoT/host is connectable over Bluetooth — BlueBorne RCE.", "ble-connectable", "check-version"),
-        ref("CVE-2020-15802", "Bluetooth LE Secure Connections authentication bypass",
-            "Pairing/auth bypass on some LE Secure Connections implementations.", "ble-connectable", "check-version")
-    ]
-
-    private static func ref(
-        _ cve: String,
-        _ title: String,
-        _ why: String,
-        _ match: String,
-        _ confidence: String
-    ) -> CVERef {
-        CVERef(cve: cve, title: title, why: why, match: match, confidence: confidence)
     }
 }

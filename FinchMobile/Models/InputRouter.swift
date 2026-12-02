@@ -8,7 +8,6 @@ enum PipelineKind: String, CaseIterable, Identifiable, Codable {
     case cyber
     case web3
     case glassFabric
-    case ble
 
     var id: String { rawValue }
 
@@ -21,7 +20,6 @@ enum PipelineKind: String, CaseIterable, Identifiable, Codable {
         case .cyber: return "CYBER"
         case .web3: return "WEB3"
         case .glassFabric: return "GLASS"
-        case .ble: return "BLE"
         }
     }
 
@@ -51,9 +49,6 @@ enum InputRouter {
         let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = q.lowercased()
 
-        if lower == "scan ble" || lower == "ble radar" || lower == "scanble" || lower == "nearby bluetooth" {
-            return .ble
-        }
         if isCIDR(q) || isPrivateIP(q) || lower == "scan my network" || lower == "scan network" || lower.hasPrefix("scan my") {
             return .glassFabric
         }

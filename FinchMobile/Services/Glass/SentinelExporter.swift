@@ -13,7 +13,7 @@ enum SentinelExporter {
     ///   "warnings": [String],
     ///   "mdnsServiceCount": Int
     /// }
-    static func json(from report: GlassFabricReport, ble: [BLEDevice] = []) throws -> Data {
+    static func json(from report: GlassFabricReport) throws -> Data {
         let envelope: [String: Any] = [
             "schema": "finch.sentinel.glass.v1",
             "generatedAt": ISO8601DateFormatter().string(from: Date()),
@@ -24,31 +24,20 @@ enum SentinelExporter {
             "warnings": report.warnings,
             "mdnsServiceCount": report.mdnsServiceCount,
             "ssdpDeviceCount": report.ssdpDeviceCount,
-            "hosts": try encodeJSONObject(report.hosts),
-            "ble": try encodeJSONObject(ble.map { d -> BLEDevice in
-                var copy = d
-                copy.applyEvidenceSanitizer()
-                return copy
-            })
+            "hosts": try encodeJSONObject(report.hosts)
         ]
         return try JSONSerialization.data(withJSONObject: envelope, options: [.prettyPrinted, .sortedKeys])
     }
 
     static func csv(from report: GlassFabricReport) -> String {
-        var lines: [String] = ["ip,mac,vendor,hostname,open_ports,fingerprint,services,cves,vuln_summaries,collector_latitude,collector_longitude,gps_accuracy_m,gps_fix_timestamp,phone_received_at,gps_status"]
+        var lines: [String] = ["ip,mac,vendor,hostname,open_ports,fingerprint,services,cves,vuln_summaries"]
         for h in report.hosts {
             let ports = h.openPorts.map(String.init).joined(separator: ";")
             let fp = h.fingerprint.map { "\($0.vendor) \($0.model) (inferred)" } ?? ""
             let svc = h.services.map(\.type).joined(separator: ";")
             let cves = Array(Set(h.offenseHits.flatMap { $0.cves.map(\.cve) })).sorted().joined(separator: ";")
             let summaries = h.offenseHits.map(\.summary).joined(separator: " | ")
-            let location = h.collectorLocation
-            let latitude = location?.latitude.map { String($0) } ?? ""
-            let longitude = location?.longitude.map { String($0) } ?? ""
-            let accuracy = location?.horizontalAccuracyMeters.map { String($0) } ?? ""
-            let receivedAt = location?.receivedAt ?? ""
-            let locationStatus = location?.status ?? "unavailable"
-            let fields: [String] = [
+            lines.append([
                 h.ip,
                 h.mac ?? "",
                 csvEscape(h.vendor ?? ""),
@@ -57,15 +46,8 @@ enum SentinelExporter {
                 csvEscape(fp),
                 csvEscape(svc),
                 csvEscape(cves),
-                csvEscape(summaries),
-                latitude,
-                longitude,
-                accuracy,
-                location?.fixTimestamp ?? "",
-                receivedAt,
-                locationStatus
-            ]
-            lines.append(fields.joined(separator: ","))
+                csvEscape(summaries)
+            ].joined(separator: ","))
         }
         return lines.joined(separator: "\n")
     }

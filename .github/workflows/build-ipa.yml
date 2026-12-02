@@ -17,12 +17,12 @@ jobs:
       - name: Build unsigned IPA with the 3.2 process
         run: bash BUILD_UNSIGNED_IPA.sh
       - name: Name build
-        run: cp FinchMobile.ipa FinchMobile-3.2-build53-County-Owner-Source.ipa
+        run: cp FinchMobile.ipa FinchMobile-3.2-build54-OSINT-Cyber.ipa
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: FinchMobile-3.2-build53-County-Owner-Source
-          path: FinchMobile-3.2-build53-County-Owner-Source.ipa
+          name: FinchMobile-3.2-build54-OSINT-Cyber
+          path: FinchMobile-3.2-build54-OSINT-Cyber.ipa
           if-no-files-found: error
       - name: Upload build log
         if: always()

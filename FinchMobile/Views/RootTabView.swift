@@ -6,17 +6,12 @@ struct RootTabView: View {
 
     var body: some View {
         TabView {
+            // OSINT + cyber intel (identity, address/county records, plate, cyber, web3, network).
             EngageView()
-                .tabItem { Label("Engage", systemImage: "dot.radiowaves.left.and.right") }
+                .tabItem { Label("Engage", systemImage: "magnifyingglass") }
 
-            BLERadarView()
-                .tabItem { Label("Nearby", systemImage: "antenna.radiowaves.left.and.right") }
-
-            TracksView()
-                .tabItem { Label("Tracks", systemImage: "point.3.connected.trianglepath.dotted") }
-
-            DronePanelView()
-                .tabItem { Label("Drone", systemImage: "airplane") }
+            VaultView()
+                .tabItem { Label("Vault", systemImage: "lock.doc") }
 
             CommandHubView()
                 .tabItem { Label("Command", systemImage: "square.grid.2x2") }
@@ -26,15 +21,6 @@ struct RootTabView: View {
             if phase == .background || phase == .inactive {
                 app.vaultManager.wipeKeyOnBackground()
             }
-            if phase == .active {
-                app.refreshFusion()
-            }
-        }
-        .onAppear {
-            app.bleScanner.continuousMode = app.settings.continuousBLEDefault
-        }
-        .onChange(of: app.bleScanner.devices.count) { _, _ in
-            app.refreshFusion()
         }
     }
 }
