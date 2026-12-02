@@ -4,6 +4,14 @@ struct OsintLatticeView: View {
     var report: OsintReport
     var onAction: (OsintAction) -> Void
 
+    private var otherFindings: [OsintFinding] {
+        report.pipeline == .property ? report.nonCountyFindings : report.findings
+    }
+
+    private var countyOwnerCount: Int {
+        report.countyRecords.filter { $0.kind == "name" }.count
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -63,12 +71,36 @@ struct OsintLatticeView: View {
                     .background(FinchCardBackground())
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("FINDINGS")
-                        .font(FinchTheme.monoSmall)
-                        .foregroundStyle(FinchTheme.cyan)
-                    ForEach(report.findings) { hit in
-                        OsintFindingRow(hit: hit)
+                if report.pipeline == .property {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("COUNTY RECORDS")
+                                .font(FinchTheme.monoSmall)
+                                .foregroundStyle(FinchTheme.cyan)
+                            Spacer()
+                            Text("\(countyOwnerCount) owner · \(report.countyRecords.count) records")
+                                .font(FinchTheme.monoSmall)
+                                .foregroundStyle(FinchTheme.textSecondary)
+                        }
+                        if report.countyRecords.isEmpty {
+                            Text("County assessor / GIS lookup returned no records for this address. Try a full street, city, state and ZIP.")
+                                .font(FinchTheme.monoSmall)
+                                .foregroundStyle(FinchTheme.textSecondary)
+                        }
+                        ForEach(report.countyRecords) { hit in
+                            OsintFindingRow(hit: hit)
+                        }
+                    }
+                }
+
+                if report.pipeline != .property || !otherFindings.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("FINDINGS")
+                            .font(FinchTheme.monoSmall)
+                            .foregroundStyle(FinchTheme.cyan)
+                        ForEach(otherFindings) { hit in
+                            OsintFindingRow(hit: hit)
+                        }
                     }
                 }
             }

@@ -6,7 +6,7 @@ import CoreLocation
 /// Device pins sit at **RSSI-estimated distance**; compass bearing is synthetic (BLE has no AoA).
 struct LiveProximityMapView: View {
     @Environment(AppModel.self) private var app
-    /// Shared with the ARIA Overview radar so both show the same heading.
+    /// Shared phone location/heading provider (same instance as the BLE survey fix).
     private var location: LocationProvider { BLESurveyFix.location }
     @State private var camera: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
     @State private var selectedID: UUID?
@@ -52,7 +52,7 @@ struct LiveProximityMapView: View {
                     } label: {
                         Image(systemName: "location.circle.fill")
                     }
-                    // Phone's own BLE scanner, not the ARIA handheld (see ARIA Overview for those).
+                    // Phone's own BLE scanner.
                     Text("\(devices.count) phone BLE")
                         .font(FinchTheme.mono)
                         .foregroundStyle(FinchTheme.cyan)

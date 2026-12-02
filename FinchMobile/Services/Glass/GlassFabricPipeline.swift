@@ -427,8 +427,7 @@ final class GlassFabricPipeline {
             host.openUDPPorts = Array(Set(host.openUDPPorts + offenseResult.openUDP)).sorted()
             host.banners = deepResult.banners
             host.fingerprint = fp
-            let hostHits = ARIASelfDevice.annotate(enrichedHits, ip: ip)
-            if ARIASelfDevice.isSelf(ip), host.hostname == nil { host.hostname = "ARIA handheld (self)" }
+            let hostHits = enrichedHits
             // Replace same-source hits so re-tapping doesn't duplicate forever
             let newKeys = Set(hostHits.map(\.id))
             host.offenseHits.removeAll { newKeys.contains($0.id) }

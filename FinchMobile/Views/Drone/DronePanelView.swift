@@ -14,8 +14,7 @@ struct DronePanelView: View {
     }
 
     var body: some View {
-        // Pushed from More (no longer a tab), so it uses the parent navigation stack.
-        Group {
+        NavigationStack {
             ZStack {
                 FinchTheme.background.ignoresSafeArea()
                 List {

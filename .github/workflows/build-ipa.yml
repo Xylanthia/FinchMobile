@@ -1,9 +1,9 @@
-name: Build ARIA field report candidate IPA
+name: Build FinchMobile IPA
 
 on:
   workflow_dispatch:
   push:
-    branches: [codex/finch-aria-gps-20261027]
+    branches: [finch-no-aria]
 
 permissions:
   contents: read
@@ -14,23 +14,19 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Test actual JSON response decoder
-        run: |
-          swiftc FinchMobile/Models/ARIAModels.swift tests/json-response/main.swift -o /tmp/finch-json-regression
-          /tmp/finch-json-regression
       - name: Build unsigned IPA with the 3.2 process
         run: bash BUILD_UNSIGNED_IPA.sh
-      - name: Name separate candidate
-        run: cp FinchMobile.ipa FinchMobile-3.2-build51-Field-Report-Final.ipa
-      - name: Upload candidate IPA
+      - name: Name build
+        run: cp FinchMobile.ipa FinchMobile-3.2-build52-No-ARIA-County-Records.ipa
+      - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: FinchMobile-3.2-build51-Field-Report-Final
-          path: FinchMobile-3.2-build51-Field-Report-Final.ipa
+          name: FinchMobile-3.2-build52-No-ARIA-County-Records
+          path: FinchMobile-3.2-build52-No-ARIA-County-Records.ipa
           if-no-files-found: error
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aria-gps-build-log
+          name: finch-build-log
           path: build.log

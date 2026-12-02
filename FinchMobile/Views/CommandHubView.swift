@@ -6,16 +6,6 @@ struct CommandHubView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Scan & Network") {
-                    NavigationLink { FinchNetworkView() } label: { Label("Network", systemImage: "network") }
-                    NavigationLink { DronePanelView() } label: { Label("Drone", systemImage: "airplane") }
-                }
-                Section("ARIA") {
-                    NavigationLink("Session / Export") { ARIASessionExportView() }
-                    ForEach(app.aria.modes) { mode in
-                        NavigationLink(mode.name) { ARIAModeActionsView(mode: mode) }
-                    }
-                }
                 Section("Working") {
                     NavigationLink("Live Map") { LiveProximityMapView() }
                     NavigationLink("Vault") { VaultView() }
@@ -41,7 +31,7 @@ struct CommandHubView: View {
             }
             .scrollContentBackground(.hidden)
             .background(FinchTheme.background)
-            .navigationTitle("More")
+            .navigationTitle("COMMAND")
             .navigationBarTitleDisplayMode(.inline)
         }
     }

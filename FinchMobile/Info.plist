@@ -19,7 +19,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>3.2</string>
 	<key>CFBundleVersion</key>
-	<string>51</string>
+	<string>52</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
@@ -42,7 +42,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Finch may use the microphone only when you enable Acoustic fingerprinting in Research Mode for authorized lab scenarios.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Finch connects to your ARIA device on ARIA-Setup Wi-Fi and discovers devices on your local network. Allow access to view live ARIA data.</string>
+	<string>Finch scans your local network and may form an encrypted operator mesh to share detection summaries.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_http._tcp</string>

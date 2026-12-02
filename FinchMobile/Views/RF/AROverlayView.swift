@@ -5,7 +5,7 @@ import RealityKit
 /// AR overlay: places floating labels for fused tracks using distance estimates (bearing when available).
 struct AROverlayView: View {
     @Environment(AppModel.self) private var app
-    /// Shared with the ARIA Overview radar so both show the same heading.
+    /// Shared phone location/heading provider (same instance as the BLE survey fix).
     private var location: LocationProvider { BLESurveyFix.location }
     @State private var supported = ARWorldTrackingConfiguration.isSupported
 

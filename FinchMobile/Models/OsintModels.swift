@@ -53,6 +53,23 @@ struct OsintReport: Codable, Hashable {
 
     var signalCount: Int { findings.filter { $0.relevance == "signal" }.count }
     var staticCount: Int { findings.filter { $0.relevance != "signal" }.count }
+
+    /// Sources produced by the county assessor / GIS address lookup.
+    static let countyRecordSources: Set<String> = ["assessor", "gis", "county", "census", "nominatim", "geocode"]
+
+    static func isCountyRecord(_ finding: OsintFinding) -> Bool {
+        countyRecordSources.contains(finding.source.lowercased())
+    }
+
+    /// County records with owner names first.
+    var countyRecords: [OsintFinding] {
+        let records = findings.filter(OsintReport.isCountyRecord)
+        return records.filter { $0.kind == "name" } + records.filter { $0.kind != "name" }
+    }
+
+    var nonCountyFindings: [OsintFinding] {
+        findings.filter { !OsintReport.isCountyRecord($0) }
+    }
 }
 
 struct CaseSeed: Identifiable, Hashable, Codable {

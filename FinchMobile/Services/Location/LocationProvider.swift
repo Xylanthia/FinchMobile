@@ -230,28 +230,3 @@ struct ObservationLocation: Codable, Hashable {
         return result
     }
 }
-
-/// Keeps the first receipt fix for unchanged firmware records, so exporting or
-/// polling an old capture cannot move it to the phone's current location.
-struct ARIAObservationGeotagger {
-    private var previous: [Data: ObservationLocation] = [:]
-
-    mutating func annotate(_ data: Data, fix: ObservationLocation) throws -> Data {
-        var root = try ARIAJSONResponse.object(data, endpoint: "GPS export")
-        var retained: [Data: ObservationLocation] = [:]
-        for band in ["wifi", "ble", "subghz", "captures", "uas"] {
-            guard let records = root[band] as? [Any] else { continue }
-            root[band] = try records.map { value -> Any in
-                guard var record = value as? [String: Any] else { return value }
-                let key = try JSONSerialization.data(withJSONObject: ["band": band, "record": record], options: [.sortedKeys])
-                let receipt = previous[key] ?? fix
-                retained[key] = receipt
-                record["finch_collection"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(receipt))
-                return record
-            }
-        }
-        previous = retained
-        root["finch_collection_schema"] = "finch.collector-location.v1"
-        return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
-    }
-}

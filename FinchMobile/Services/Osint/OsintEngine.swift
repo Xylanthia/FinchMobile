@@ -91,6 +91,16 @@ final class OsintEngine {
         var brief: [String] = []
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        // Address searches always run the on-device county assessor / GIS lookup and always
+        // return those county records in the report, whether or not a Finch backend is set.
+        if kind == .property {
+            let merged = await propertyReport(q, started: started, settings: settings, caseSeeds: caseSeeds)
+            report = merged
+            isRunning = false
+            progressText = "Done · \(merged.findings.count) findings · \(merged.countyRecords.count) county records"
+            return
+        }
+
         if !settings.finchBackendURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             progressText = "Finch backend → same rails as web app…"
             switch await FinchBackendClient.runOrExplainFailure(
@@ -100,39 +110,19 @@ final class OsintEngine {
                 settings: settings
             ) {
             case .success(let backendReport):
-                if kind == .property {
-                    report = await appendOnDeviceCountyRecords(to: backendReport, query: q)
-                } else {
-                    report = backendReport
-                }
+                report = backendReport
                 isRunning = false
-                progressText = "Done · \(report?.findings.count ?? backendReport.findings.count) findings (Finch web parity + county records)"
+                progressText = "Done · \(backendReport.findings.count) findings (Finch web parity)"
                 return
             case .failure(let failure):
-                if kind == .property {
-                    progressText = "Finch backend unavailable · using on-device county records…"
-                    let local = await property(q)
-                    report = OsintReport(
-                        query: q,
-                        pipeline: kind,
-                        brief: local.2 + ["Finch backend unavailable; address lookup used on-device county assessor / GIS rails.", failure.message],
-                        findings: local.0,
-                        actions: local.1,
-                        startedAt: started,
-                        finishedAt: Date()
-                    )
-                } else {
-                    report = FinchBackendClient.failureReport(
-                        query: q,
-                        kind: kind,
-                        failure: failure,
-                        backendURL: settings.finchBackendURL
-                    )
-                }
+                report = FinchBackendClient.failureReport(
+                    query: q,
+                    kind: kind,
+                    failure: failure,
+                    backendURL: settings.finchBackendURL
+                )
                 isRunning = false
-                progressText = kind == .property
-                    ? "Done · \(report?.findings.count ?? 0) address findings (on-device fallback)"
-                    : "Backend unreachable — set PC URL in Settings"
+                progressText = "Backend unreachable — set PC URL in Settings"
                 return
             }
         }
@@ -192,39 +182,57 @@ final class OsintEngine {
         progressText = "Done · \(findings.count) findings"
     }
 
-    /// Keep FinchMobile's local county assessor/GIS owner search active even when a desktop
-    /// backend is configured. The backend remains the primary report; local county findings
-    /// fill any owner-name gap so a configured but partial dossier does not hide parcel names.
-    private func appendOnDeviceCountyRecords(to input: OsintReport, query: String) async -> OsintReport {
-        var merged = input
-        progressText = "County assessor / GIS owner lookup…"
-        let county = await CountyAssessorService.investigate(query)
-        let hasCountyOwner = merged.findings.contains { finding in
-            guard finding.kind.lowercased() == "name" else { return false }
-            let source = finding.source.lowercased()
-            let context = "\(finding.note) \(finding.source)".lowercased()
-            return source.contains("assessor") || source.contains("gis") || source.contains("county")
-                || context.contains("county") || context.contains("assessor") || context.contains("owner")
-        }
-        if !hasCountyOwner {
-            for finding in county.findings {
-                let duplicate = merged.findings.contains {
-                    $0.kind.caseInsensitiveCompare(finding.kind) == .orderedSame
-                        && $0.value.caseInsensitiveCompare(finding.value) == .orderedSame
+    /// On-device county assessor / GIS records are the base of every address report. When a
+    /// Finch backend is configured its dossier is merged in (deduped); it never replaces or
+    /// suppresses the county records.
+    private func propertyReport(
+        _ q: String,
+        started: Date,
+        settings: SettingsStore,
+        caseSeeds: [CaseSeed]
+    ) async -> OsintReport {
+        progressText = "County assessor / GIS records…"
+        let local = await property(q)
+        var findings = local.0
+        var actions = local.1
+        var brief = local.2
+
+        if !settings.finchBackendURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            progressText = "Finch backend → address dossier…"
+            switch await FinchBackendClient.runOrExplainFailure(
+                query: q,
+                kind: .property,
+                caseSeeds: caseSeeds,
+                settings: settings
+            ) {
+            case .success(let backend):
+                for finding in backend.findings {
+                    let duplicate = findings.contains {
+                        $0.kind.caseInsensitiveCompare(finding.kind) == .orderedSame
+                            && $0.value.caseInsensitiveCompare(finding.value) == .orderedSame
+                    }
+                    if !duplicate { findings.append(finding) }
                 }
-                if !duplicate { merged.findings.append(finding) }
+                var seeds = Set(actions.map { $0.seed.lowercased() })
+                for action in backend.actions where !seeds.contains(action.seed.lowercased()) {
+                    actions.append(action)
+                    seeds.insert(action.seed.lowercased())
+                }
+                brief = backend.brief + brief
+            case .failure(let failure):
+                brief.append("Finch backend unavailable — showing on-device county records only. \(failure.message)")
             }
-            let existingActionSeeds = Set(merged.actions.map { $0.seed.lowercased() })
-            merged.actions.append(contentsOf: county.actions.filter {
-                !existingActionSeeds.contains($0.seed.lowercased())
-            })
-            let returnedOwner = county.findings.contains { $0.kind == "name" }
-            merged.brief.append(returnedOwner
-                ? "On-device county assessor / GIS returned an owner name."
-                : "On-device county assessor / GIS lookup completed; no owner name was returned by the matched public parcel source.")
         }
-        merged.finishedAt = Date()
-        return merged
+
+        return OsintReport(
+            query: q,
+            pipeline: .property,
+            brief: brief,
+            findings: findings,
+            actions: actions,
+            startedAt: started,
+            finishedAt: Date()
+        )
     }
 
     // MARK: - Identity

@@ -848,8 +848,7 @@ struct BLEDevice: Identifiable, Codable, Hashable {
 
 // MARK: - Manufacturer company IDs (Bluetooth SIG assigned numbers, common subset)
 
-/// Full Bluetooth SIG Assigned Numbers tables — the same source as the ARIA handheld's
-/// ble_companies.inc — so the phone names every advertiser the handheld can:
+/// Full Bluetooth SIG Assigned Numbers tables (bundled JSON) so the phone names every advertiser:
 /// 3,893 company identifiers and 688 member service UUIDs (FCxx–FExx).
 enum BLESIGTables {
     static let companies: [UInt16: String] = {
@@ -1310,7 +1309,7 @@ struct BLEFriendlyIdentity: Hashable {
                 "Unknown (open to ID)",
                 "The advertisement carries no name, no company ID and no registered service UUID"
                     + (advertised.map { " beyond \($0)" } ?? "")
-                    + ". iOS also hides the Bluetooth address, so the OUI lookup the ARIA handheld uses is unavailable on the phone. Tap Open — Finch reads GAP Device Name and Device Information (manufacturer / model) if the device exposes them.",
+                    + ". iOS also hides the Bluetooth address, so an OUI vendor lookup is unavailable on the phone. Tap Open — Finch reads GAP Device Name and Device Information (manufacturer / model) if the device exposes them.",
                 "Unknown",
                 "questionmark.circle",
                 "low",
@@ -1319,8 +1318,8 @@ struct BLEFriendlyIdentity: Hashable {
         }
         return make(
             serviceLabels.first.map { "BLE · \($0)" } ?? "BLE advertiser · no ID fields in ad",
-            "Unknown (decode via ARIA)",
-            "Broadcast-only: no name, company ID or registered service in what iOS reported. Join ARIA-Setup and the handheld's decoder and fingerprinter identify it from the advertisement bytes and its own capture of the address.",
+            "Unknown (broadcast-only)",
+            "Broadcast-only: no name, company ID or registered service in what iOS reported. Device type cannot be identified from the phone alone.",
             "Unknown",
             "questionmark.circle",
             "low",
@@ -1925,7 +1924,7 @@ enum BLEValueExplainer {
         func hex(_ range: Range<Int>) -> String { bytes[range].map { String(format: "%02X", $0) }.joined() }
         func be16(_ i: Int) -> Int { Int(bytes[i]) << 8 | Int(bytes[i + 1]) }
         func be32(_ i: Int) -> UInt32 { UInt32(bytes[i]) << 24 | UInt32(bytes[i + 1]) << 16 | UInt32(bytes[i + 2]) << 8 | UInt32(bytes[i + 3]) }
-        // Same field decoding as the ARIA handheld (recon_decode.cpp).
+        // Bluetooth SIG advertisement field decoding.
         switch frame {
         case 0x00 where bytes.count >= 18:
             return "Eddystone-UID beacon · namespace \(hex(2..<12)) · instance \(hex(12..<18)) · calibrated TX \(Int8(bitPattern: bytes[1])) dBm."
