@@ -26,6 +26,7 @@ struct ARIADeviceScopePicker: View {
     }
 }
 
+@MainActor
 extension ARIADeviceScope {
     func includes(_ app: AppModel, _ source: ARIALogSource, _ id: String) -> Bool {
         self == .session || (app.aria.connection.state.isConnected && app.aria.history.isLive(source, id))
