@@ -209,6 +209,7 @@ struct ARIARadarPanel: View {
                     Text("CURRENT BOOT SESSION").font(.system(size: 9, design: .monospaced))
                         .foregroundStyle(FinchTheme.textSecondary)
                 }
+                ARIAOpsecCard()
                 if let progress = app.aria.history.progressText {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)

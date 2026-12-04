@@ -190,3 +190,53 @@ struct ARIADeviceIntelView: View {
         return links
     }
 }
+
+/// AP OPSEC (Stealth Mode). The phone talks to the handheld only through its AP, so the app
+/// can take the handheld dark but cannot bring it back: AP ON is done on the handheld
+/// (Home OPSEC pill, or More > System > AP OPSEC).
+struct ARIAOpsecCard: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage("aria.opsec.darkCommandedAt") private var darkCommandedAt: Double = 0
+    @State private var confirming = false
+    @State private var error: String?
+
+    private var connected: Bool { app.aria.connection.state.isConnected }
+    /// Dark = this app sent the command and has not reached the AP since.
+    private var dark: Bool { !connected && darkCommandedAt > 0 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(connected ? "OPSEC: ACTIVE (AP ON)" : dark ? "OPSEC: DARK (AP OFF)" : "OPSEC: AP NOT REACHABLE")
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(connected ? Color.green : dark ? Color.orange : Color.gray, in: Capsule())
+                Spacer()
+                Toggle("AP OPSEC (Stealth Mode)", isOn: Binding(
+                    get: { connected },
+                    set: { on in if !on { confirming = true } }))
+                    .labelsHidden()
+                    .disabled(!connected)
+            }
+            Text("AP OPSEC (Stealth Mode) · OFF shuts the SoftAP down; capture keeps logging to SD. Turn the AP back ON on the handheld.")
+                .font(.caption2).foregroundStyle(FinchTheme.textSecondary)
+            if let error { Text(error).font(.caption2).foregroundStyle(FinchTheme.warn) }
+        }
+        .onChange(of: connected) { _, now in if now { darkCommandedAt = 0 } }
+        .confirmationDialog("Go dark? The AP shuts down and this phone loses the handheld until AP OPSEC is turned back on at the device.",
+                            isPresented: $confirming, titleVisibility: .visible) {
+            Button("Go dark (AP OFF)", role: .destructive) {
+                Task {
+                    do {
+                        try await app.aria.client.omni("./aria opsec dark")
+                        darkCommandedAt = Date().timeIntervalSince1970
+                        error = nil
+                    } catch {
+                        self.error = error.localizedDescription
+                    }
+                }
+            }
+        }
+    }
+}
