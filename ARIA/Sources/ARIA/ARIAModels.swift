@@ -83,6 +83,8 @@ struct ARIAWiFiDevice: Codable, Hashable, Identifiable {
     var firstSeenAgoMs: Int?
     var firstSeenUptimeMs: Int?
     var lastSeenUptimeMs: Int?
+    var maxRSSI: Int?            // strongest RSSI this boot (handheld session record)
+    var live: Bool?              // handheld: heard within its live window
 
     var id: String { mac }
 
@@ -105,6 +107,8 @@ struct ARIAWiFiDevice: Codable, Hashable, Identifiable {
         case firstSeenAgoMs = "first_seen_ms"
         case firstSeenUptimeMs = "first_seen_up_ms"
         case lastSeenUptimeMs = "last_seen_up_ms"
+        case maxRSSI = "max_rssi"
+        case live
     }
 }
 
@@ -130,6 +134,8 @@ struct ARIABLEDeviceRecord: Codable, Hashable, Identifiable {
     var firstSeenAgoMs: Int?
     var firstSeenUptimeMs: Int?
     var lastSeenUptimeMs: Int?
+    var maxRSSI: Int?            // strongest RSSI this boot (handheld session record)
+    var live: Bool?              // handheld: heard within its live window
 
     var id: String { address }
 
@@ -148,6 +154,8 @@ struct ARIABLEDeviceRecord: Codable, Hashable, Identifiable {
         case firstSeenAgoMs = "first_seen_ms"
         case firstSeenUptimeMs = "first_seen_up_ms"
         case lastSeenUptimeMs = "last_seen_up_ms"
+        case maxRSSI = "max_rssi"
+        case live
     }
 }
 

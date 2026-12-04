@@ -2,14 +2,18 @@ import SwiftUI
 
 struct ARIAWiFiView: View {
     @State private var query = ""
+    @State private var scope: ARIADeviceScope = .session
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let devices = app.aria.history.wifi.filter { ARIAListFilter.matches(query, $0) }
+        let devices = app.aria.history.wifi.filter {
+            scope.includes(app, .wifi, $0.mac) && ARIAListFilter.matches(query, $0)
+        }
         List {
             Section {
                 ARIAHistoryBanner()
                 ARIASourceCounts(source: .wifi)
+                ARIADeviceScopePicker(scope: $scope, source: .wifi)
                 ARIAListSearch(query: $query, wifi: true)
             }
             if devices.isEmpty {
@@ -29,6 +33,7 @@ struct ARIAWiFiView: View {
                                 .font(FinchTheme.mono).foregroundStyle(FinchTheme.textPrimary)
                             Spacer()
                             if let r = d.rssi { Text("\(r) dBm").font(FinchTheme.monoSmall).foregroundStyle(FinchTheme.textSecondary) }
+                            if let m = d.maxRSSI { Text("max \(m)").font(FinchTheme.monoSmall).foregroundStyle(FinchTheme.textSecondary) }
                         }
                         Text(d.mac).font(FinchTheme.monoSmall).foregroundStyle(FinchTheme.cyan)
                         if let cam = d.bodyCam { ARIABodyCamBadge(match: cam) }
@@ -52,6 +57,7 @@ struct ARIAWiFiView: View {
                 }
                 .listRowBackground(FinchTheme.surface)
             }
+            Section { ARIAClearSessionButton() }
         }
         .scrollContentBackground(.hidden)
         .background(FinchTheme.background)
@@ -78,7 +84,9 @@ struct ARIAWiFiDetail: View {
         rows.append(("channel", device.channel.map(String.init)))
         rows.append(("encryption", device.encryption))
         rows.append(("randomized MAC", device.randomized.map { $0 ? "yes" : "no" }))
+        rows.append(("status", device.live.map { $0 ? "LIVE (handheld)" : "SESSION — no longer transmitting" }))
         rows.append(("RSSI", device.rssi.map { "\($0) dBm" }))
+        rows.append(("highest RSSI", device.maxRSSI.map { "\($0) dBm" }))
         rows.append(("average RSSI", device.avgRSSI.map { String(format: "%.1f dBm", $0) }))
         rows.append(("packet rate", device.packetRate.map { String(format: "%.2f /s", $0) }))
         rows.append(("seen count", device.seenCount.map(String.init)))
@@ -113,6 +121,12 @@ struct ARIAWiFiDetail: View {
                             .padding().background(FinchCardBackground())
                     }
                 } else if let device {
+                NavigationLink {
+                    ARIADeviceIntelView(band: "wifi", address: device.mac, ssid: device.ssid, vendor: device.vendor, bssid: device.bssid)
+                } label: {
+                    Label("Intelligence", systemImage: "brain.head.profile").font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding().background(FinchCardBackground())
+                }
                 ARIAFrameCounterBar(counts: [
                     ("probe", device.probeCount), ("beacon", device.beaconCount),
                     ("data", device.dataCount), ("deauth", device.deauthCount),

@@ -294,7 +294,7 @@ enum ARIAExportJSON {
             "candidate_count": bodyCamMatches.count,
             "live_candidate_count": bodyCamMatches.filter { $0["live"] as? Bool == true }.count,
             "session_candidate_count": bodyCamMatches.count,
-            "registry_makers": ["Axon", "WatchGuard Video", "Digital Ally", "Utility (BodyWorn)"],
+            "registry_makers": ["Axon", "WatchGuard Video"],
         ] as [String: Any]
         root["devices"] = devices
         return omitEmptyFields(root) as! [String: Any]

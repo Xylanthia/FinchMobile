@@ -8,13 +8,11 @@ enum ARIABodyCam {
         var evidence: String
     }
 
-    /// IEEE MA-L assignments to police body/in-car video makers.
+    /// IEEE MA-L assignments, strict list (matches firmware aria_strict_class.h):
+    /// Axon / TASER / WatchGuard Video only. Names never classify a body cam.
     static let ouis: [String: String] = [
         "0025DF": "Axon",
         "001D96": "WatchGuard Video",
-        "0023BD": "Digital Ally",
-        "0009BC": "Utility (BodyWorn)",
-        "0016ED": "Utility (BodyWorn)",
     ]
     /// Bluetooth SIG company IDs (manufacturer data).
     static let companyIDs: [UInt16: String] = [0x034D: "Axon"]

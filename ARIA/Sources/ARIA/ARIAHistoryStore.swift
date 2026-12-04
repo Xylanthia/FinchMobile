@@ -494,10 +494,14 @@ final class ARIAHistory {
 
     /// `current` = the rows describe the device as it is now (snapshot / stream); backfilled
     /// history only fills in keys the app has never seen and never overwrites newer state.
-    private func merge(_ rows: [ARIAHistoryRow], at time: Date, current: Bool) -> Set<ARIALogSource> {
+    private func merge(_ rows: [ARIAHistoryRow], at time: Date, current: Bool,
+                       seenAt: [String: (first: Date?, last: Date)] = [:]) -> Set<ARIALogSource> {
         var touched = Set<ARIALogSource>()
         for row in rows {
             touched.insert(row.source)
+            // Handheld-reported first/last sighting (session devices are not "seen now").
+            let seen = seenAt[row.source.rawValue + ":" + row.key]
+            let last = seen?.last ?? time
             if var slot = slots[row.source]?[row.key] {
                 // A Sub-GHz capture is immutable: the flash-log record (full waveform) replaces a
                 // live-ring row, never the reverse.
@@ -509,10 +513,11 @@ final class ARIAHistory {
                     capture.replayState = incoming.replayState ?? previous.replayState
                     slot.value = .subghz(capture)
                 } else if current { slot.value = row.value }
-                slot.lastSeen = max(slot.lastSeen, time)
+                slot.lastSeen = max(slot.lastSeen, last)
+                if let first = seen?.first { slot.firstSeen = min(slot.firstSeen, first) }
                 slots[row.source]?[row.key] = slot
             } else {
-                slots[row.source, default: [:]][row.key] = Slot(value: row.value, firstSeen: time, lastSeen: time, order: nextOrder)
+                slots[row.source, default: [:]][row.key] = Slot(value: row.value, firstSeen: seen?.first ?? last, lastSeen: last, order: nextOrder)
                 nextOrder += 1
             }
             if current { liveSeen["\(row.source.rawValue):\(row.key)"] = time }
@@ -565,23 +570,34 @@ final class ARIAHistory {
         guard ok else { storeError = "Session capture could not be stored."; return }
         // Sub-GHz "live" = still in the handheld's RAM ring, replaced wholesale each snapshot.
         liveSeen = liveSeen.filter { !$0.key.hasPrefix("subghz:") }
-        let touched = merge(rows, at: now, current: true)
-        // Receiving a snapshot is not a new sighting. Retain the firmware's ages.
+        // Receiving a snapshot is not a new sighting. Retain the firmware's ages: the paged
+        // /api/devices also returns boot-session devices that left range long ago.
         let firmware = root["firmware_response"] as? [String: Any] ?? root
         let session = firmware["session"] as? [String: Any] ?? firmware
         let capabilities = firmware["capabilities"] as? [String: Any] ?? [:]
         let uptime = ARIAHistoryCodec.int(session["uptime_ms"] ?? capabilities["uptime_ms"])
+        var seenAt: [String: (first: Date?, last: Date)] = [:]
+        var ages: [String: Int] = [:]
         for row in rows {
             guard let data = row.json.data(using: .utf8),
                   let fields = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
             var age: Int?
+            var firstAge: Int?
             if row.source == .wifi || row.source == .ble {
                 age = ARIAHistoryCodec.int(fields["age_ms"] ?? fields["last_seen_ms"])
+                firstAge = ARIAHistoryCodec.int(fields["first_seen_ms"])
             } else if row.source == .uas, let uptime, let last = ARIAHistoryCodec.int(fields["last_seen_ms"]) {
                 age = max(0, uptime - last)
             }
-            if let age { liveSeen[row.source.rawValue + ":" + row.key] = now.addingTimeInterval(-Double(age) / 1000) }
+            let id = row.source.rawValue + ":" + row.key
+            if let age {
+                ages[id] = age
+                seenAt[id] = (firstAge.map { now.addingTimeInterval(-Double($0) / 1000) },
+                              now.addingTimeInterval(-Double(age) / 1000))
+            }
         }
+        let touched = merge(rows, at: now, current: true, seenAt: seenAt)
+        for (id, age) in ages { liveSeen[id] = now.addingTimeInterval(-Double(age) / 1000) }
         expireLive()
         rebuild(touched)
     }

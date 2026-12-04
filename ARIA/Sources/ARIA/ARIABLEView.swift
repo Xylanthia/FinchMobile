@@ -2,14 +2,18 @@ import SwiftUI
 
 struct ARIABLEView: View {
     @State private var query = ""
+    @State private var scope: ARIADeviceScope = .session
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let devices = app.aria.history.ble.filter { ARIAListFilter.matches(query, $0) }
+        let devices = app.aria.history.ble.filter {
+            scope.includes(app, .ble, $0.address) && ARIAListFilter.matches(query, $0)
+        }
         List {
             Section {
                 ARIAHistoryBanner()
                 ARIASourceCounts(source: .ble)
+                ARIADeviceScopePicker(scope: $scope, source: .ble)
                 ARIAListSearch(query: $query, wifi: false)
             }
             if devices.isEmpty {
@@ -29,6 +33,7 @@ struct ARIABLEView: View {
                                 .font(FinchTheme.mono).foregroundStyle(FinchTheme.textPrimary)
                             Spacer()
                             if let r = d.rssi { Text("\(r) dBm").font(FinchTheme.monoSmall).foregroundStyle(FinchTheme.textSecondary) }
+                            if let m = d.maxRSSI { Text("max \(m)").font(FinchTheme.monoSmall).foregroundStyle(FinchTheme.textSecondary) }
                         }
                         Text(d.address).font(FinchTheme.monoSmall).foregroundStyle(FinchTheme.cyan)
                         if let cam = d.bodyCam { ARIABodyCamBadge(match: cam) }
@@ -45,6 +50,7 @@ struct ARIABLEView: View {
                 }
                 .listRowBackground(FinchTheme.surface)
             }
+            Section { ARIAClearSessionButton() }
         }
         .scrollContentBackground(.hidden)
         .background(FinchTheme.background)
@@ -66,7 +72,9 @@ struct ARIABLEDetail: View {
         rows.append(("band", device.band))
         rows.append(("channel", device.channel.map(String.init)))
         rows.append(("randomized address", device.randomized.map { $0 ? "yes" : "no" }))
+        rows.append(("status", device.live.map { $0 ? "LIVE (handheld)" : "SESSION — no longer transmitting" }))
         rows.append(("RSSI", device.rssi.map { "\($0) dBm" }))
+        rows.append(("highest RSSI", device.maxRSSI.map { "\($0) dBm" }))
         rows.append(("average RSSI", device.avgRSSI.map { String(format: "%.1f dBm", $0) }))
         rows.append(("packet rate", device.packetRate.map { String(format: "%.2f /s", $0) }))
         rows.append(("seen count", device.seenCount.map(String.init)))
@@ -79,6 +87,12 @@ struct ARIABLEDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                NavigationLink {
+                    ARIADeviceIntelView(band: "ble", address: device.address, vendor: device.vendor)
+                } label: {
+                    Label("Intelligence", systemImage: "brain.head.profile").font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding().background(FinchCardBackground())
+                }
                 ARIADeviceFieldsCard(rows: fields)
                 ARIAFingerprintView(decode: device.decode)
                 ARIAEvidenceSection(address: device.address)

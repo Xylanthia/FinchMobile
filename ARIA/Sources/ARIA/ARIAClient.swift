@@ -83,11 +83,7 @@ final class ARIAClient {
     func fetchSessionExport() async throws -> ARIASessionExport {
         // Export data_ref/output_ref strings are JSON pointers, not HTTP routes.
         // /api/export enters download mode and pauses scanning, so never poll it.
-        let data = try await getData("/api/devices")
-        let devices = try ARIAJSONResponse.object(data, endpoint: "/api/devices")
-        guard devices["devices"] is [Any] else {
-            throw ARIAJSONResponse.Failure(message: "/api/devices: missing devices array")
-        }
+        let devices = try await fetchDevicesPaged()
         var root: [String: Any] = ["session": devices, "schema": "finch.aria.live.v1"]
         var warnings: [String] = []
         for (key, endpoint) in [("subghz_live", "/api/subghz/raw?n=50"), ("capabilities", "/api/capabilities")] {
@@ -100,6 +96,71 @@ final class ARIAClient {
         root["poll_warnings"] = warnings
         let snapshot = try ARIAJSONResponse.session(root)
         return snapshot
+    }
+
+    /// Page size for /api/devices. The handheld serializes one page at a time, so its RAM
+    /// use is bounded by this, not by how many devices the boot session has seen.
+    static let devicePageSize = 50
+    /// Same-page retries after HTTP 503 (handheld busy / short on memory), 2 s apart.
+    static let busyRetryLimit = 10
+
+    /// GET /api/devices?page=N&limit=50 for every page of the handheld's boot session (live
+    /// and no-longer-live devices). A 503 waits 2 s and retries the SAME page; nothing already
+    /// collected is discarded. If retries run out this throws, and the caller keeps the list
+    /// it already has. Firmware without paging answers page 1 with its whole roster, which is
+    /// used as-is.
+    func fetchDevicesPaged() async throws -> [String: Any] {
+        var first: [String: Any]?
+        var all: [[String: Any]] = []
+        var seen = Set<String>()
+        var page = 1
+        var pages = 1
+        repeat {
+            let path = "/api/devices?page=\(page)&limit=\(Self.devicePageSize)"
+            var attempt = 0
+            var response: [String: Any]?
+            while response == nil {
+                do {
+                    response = try ARIAJSONResponse.object(try await getData(path), endpoint: path)
+                } catch let f as Failure where f.statusCode == 503 && attempt < Self.busyRetryLimit {
+                    attempt += 1
+                    try await Task.sleep(nanoseconds: 2_000_000_000)
+                }
+            }
+            guard let body = response, let rows = body["devices"] as? [[String: Any]] else {
+                throw ARIAJSONResponse.Failure(message: "\(path): missing devices array")
+            }
+            if first == nil { first = body }
+            for row in rows {
+                // A device first seen between page reads can shift the order by one; never
+                // keep the same device twice.
+                let key = "\(row["band"] as? String ?? ""):\((row["mac"] as? String ?? "").uppercased())"
+                if seen.insert(key).inserted { all.append(row) }
+            }
+            guard body["page"] != nil else { break }   // legacy firmware: one-shot roster
+            pages = ARIAHistoryCodec.int(body["pages"]) ?? page
+            page += 1
+        } while page <= pages
+        var merged = first ?? [:]
+        merged["devices"] = all
+        merged["returned"] = all.count
+        merged["paged_fetch"] = ["pages": pages, "page_size": Self.devicePageSize]
+        return merged
+    }
+
+    /// POST /api/session/clear — forget every device the handheld saw this boot.
+    func clearDeviceSession() async throws {
+        var req = URLRequest(url: url("/api/session/clear"))
+        req.httpMethod = "POST"
+        let (_, resp) = try await session.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw Failure(message: "HTTP \(code) for /api/session/clear", statusCode: code) }
+    }
+
+    /// One page (0-8) of the handheld's per-device intelligence report. Works for devices
+    /// that are no longer live: the handheld answers from its boot-session record.
+    func intelligence(band: String, target: String, page: Int) async throws -> String {
+        Self.omniOutput(try await omni("./aria intel \(band) \(target) \(page)"))
     }
 
     func fetchSummary() async throws -> ARIASessionSummary {
