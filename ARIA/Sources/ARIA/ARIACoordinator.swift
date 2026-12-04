@@ -26,6 +26,9 @@ final class ARIACoordinator {
     let evidence = ARIAEvidence()
     private var lastEvidenceRefresh = Date.distantPast
     private var lastToolsFetch = Date.distantPast
+    /// Session sweep: non-live boot-session devices, 3 pages per poll, restarting every 5 min.
+    private var sweepNextPage = 1
+    private var lastSweepDone = Date.distantPast
     /// The handheld's reply to the last control fired from the app.
     private(set) var lastFireOutput: String?
     private(set) var streamConnected = false
@@ -109,6 +112,13 @@ final class ARIACoordinator {
             summary = snapshot.summary
             lastError = snapshot.warnings.isEmpty ? nil : snapshot.warnings.joined(separator: " · ")
             await history.ingestLive(snapshot)
+            if sweepNextPage > 1 || Date().timeIntervalSince(lastSweepDone) > 300 {
+                // Best effort: a failed sweep page is retried next poll; the live list is unaffected.
+                if let (page, next) = try? await client.fetchSessionPages(from: sweepNextPage, maxPages: 3) {
+                    await history.ingestLive(page, devicesOnly: true)
+                    if next == 0 { sweepNextPage = 1; lastSweepDone = Date() } else { sweepNextPage = next }
+                }
+            }
             mergeOverviewHistory()
             overviewError = nil
             if modes.isEmpty || Date().timeIntervalSince(lastToolsFetch) > 300 {
@@ -140,6 +150,7 @@ final class ARIACoordinator {
             geotagger = ARIAObservationGeotagger()
             evidence.reset()
             lastEvidenceRefresh = .distantPast
+            sweepNextPage = 1; lastSweepDone = .distantPast
             await history.beginSession(boot: boot)
         }
         history.setHandheldStats(stats)

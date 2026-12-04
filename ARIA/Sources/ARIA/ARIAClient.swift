@@ -15,8 +15,9 @@ final class ARIAClient {
 
     private let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral   // offline-first, nothing persisted
-        config.timeoutIntervalForRequest = 8             // conservative for ESP32 over AP
-        config.timeoutIntervalForResource = 15
+        // A 50-device page takes the handheld 3-5 s to build while it is scanning.
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 30
         config.waitsForConnectivity = false
         config.httpAdditionalHeaders = [
             "User-Agent": "ARIA-iOS/1.0",
@@ -83,7 +84,9 @@ final class ARIAClient {
     func fetchSessionExport() async throws -> ARIASessionExport {
         // Export data_ref/output_ref strings are JSON pointers, not HTTP routes.
         // /api/export enters download mode and pauses scanning, so never poll it.
-        let devices = try await fetchDevicesPaged()
+        // Every poll: live devices only (small). The rest of the boot session is swept a few
+        // pages per poll by the coordinator (fetchSessionPages).
+        let devices = try await fetchDevicesPaged(scope: "live")
         var root: [String: Any] = ["session": devices, "schema": "finch.aria.live.v1"]
         var warnings: [String] = []
         for (key, endpoint) in [("subghz_live", "/api/subghz/raw?n=50"), ("capabilities", "/api/capabilities")] {
@@ -109,14 +112,15 @@ final class ARIAClient {
     /// collected is discarded. If retries run out this throws, and the caller keeps the list
     /// it already has. Firmware without paging answers page 1 with its whole roster, which is
     /// used as-is.
-    func fetchDevicesPaged() async throws -> [String: Any] {
+    func fetchDevicesPaged(scope: String = "live", startPage: Int = 1, maxPages: Int = .max) async throws -> [String: Any] {
         var first: [String: Any]?
         var all: [[String: Any]] = []
         var seen = Set<String>()
-        var page = 1
-        var pages = 1
+        var page = startPage
+        var pages = startPage
+        var fetched = 0
         repeat {
-            let path = "/api/devices?page=\(page)&limit=\(Self.devicePageSize)"
+            let path = "/api/devices?page=\(page)&limit=\(Self.devicePageSize)&scope=\(scope)"
             var attempt = 0
             var response: [String: Any]?
             while response == nil {
@@ -140,12 +144,23 @@ final class ARIAClient {
             guard body["page"] != nil else { break }   // legacy firmware: one-shot roster
             pages = ARIAHistoryCodec.int(body["pages"]) ?? page
             page += 1
-        } while page <= pages
+            fetched += 1
+        } while page <= pages && fetched < maxPages
         var merged = first ?? [:]
         merged["devices"] = all
         merged["returned"] = all.count
-        merged["paged_fetch"] = ["pages": pages, "page_size": Self.devicePageSize]
+        merged["paged_fetch"] = ["pages": pages, "page_size": Self.devicePageSize, "scope": scope,
+                                 "next_page": page <= pages ? page : 0]
         return merged
+    }
+
+    /// A few pages of the handheld's non-live session devices, normalized like a live snapshot.
+    /// Returns the snapshot and the next page to ask for (0 = sweep complete).
+    func fetchSessionPages(from page: Int, maxPages: Int) async throws -> (ARIASessionExport, Int) {
+        let devices = try await fetchDevicesPaged(scope: "session", startPage: page, maxPages: maxPages)
+        let next = ((devices["paged_fetch"] as? [String: Any])?["next_page"] as? Int) ?? 0
+        let snapshot = try ARIAJSONResponse.session(["session": devices, "schema": "finch.aria.live.v1"])
+        return (snapshot, next)
     }
 
     /// POST /api/session/clear — forget every device the handheld saw this boot.

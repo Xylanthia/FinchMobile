@@ -527,18 +527,21 @@ final class ARIAHistory {
 
     /// The current /api/devices + Sub-GHz snapshot: everything in it is live now and
     /// is also written to the store (so live is always a subset of total).
-    func ingestLive(_ snapshot: ARIASessionExport) async {
+    /// `devicesOnly`: a session-sweep page; take its Wi-Fi/BLE rows (with the handheld's own
+    /// ages) and leave Sub-GHz / UAS / detection state alone.
+    func ingestLive(_ snapshot: ARIASessionExport, devicesOnly: Bool = false) async {
         guard let root = (try? JSONSerialization.jsonObject(with: snapshot.raw)) as? [String: Any] else { return }
         guard bootID != nil else { return }
         let version = generation
         let now = Date()
         let (rows, ok): ([ARIAHistoryRow], Bool) = await db.run { db in
             var rows: [ARIAHistoryRow] = []
-            for source in ARIALogSource.allCases {
+            for source in ARIALogSource.allCases where !devicesOnly || source == .wifi || source == .ble {
                 for dict in root[source.rawValue] as? [[String: Any]] ?? [] {
                     if let row = ARIAHistoryCodec.row(source, dict, fromLog: false) { rows.append(row) }
                 }
             }
+            if devicesOnly { return (rows, db.upsert(rows, at: now, cursor: nil)) }
             let firmware = root["firmware_response"] as? [String: Any] ?? [:]
             let capabilities = firmware["capabilities"] as? [String: Any] ?? [:]
             let session = firmware["session"] as? [String: Any] ?? firmware
@@ -569,7 +572,7 @@ final class ARIAHistory {
         guard version == generation else { return }
         guard ok else { storeError = "Session capture could not be stored."; return }
         // Sub-GHz "live" = still in the handheld's RAM ring, replaced wholesale each snapshot.
-        liveSeen = liveSeen.filter { !$0.key.hasPrefix("subghz:") }
+        if !devicesOnly { liveSeen = liveSeen.filter { !$0.key.hasPrefix("subghz:") } }
         // Receiving a snapshot is not a new sighting. Retain the firmware's ages: the paged
         // /api/devices also returns boot-session devices that left range long ago.
         let firmware = root["firmware_response"] as? [String: Any] ?? root

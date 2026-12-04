@@ -210,6 +210,7 @@ struct ARIARadarPanel: View {
                         .foregroundStyle(FinchTheme.textSecondary)
                 }
                 ARIAOpsecCard()
+                ARIAHandheldDisplayCard()
                 if let progress = app.aria.history.progressText {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)

@@ -240,3 +240,57 @@ struct ARIAOpsecCard: View {
         }
     }
 }
+
+/// Handheld screen settings, sent as `./aria display …` commands. The handheld keeps them
+/// in its own storage; the pickers show what this app last sent.
+struct ARIAHandheldDisplayCard: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage("aria.display.mode") private var mode = "standard"
+    @AppStorage("aria.display.brightness") private var brightness = 100
+    @AppStorage("aria.display.accent") private var accent = "Violet"
+    @State private var status: String?
+    @State private var expanded = false
+
+    private static let modes: [(String, String)] = [("standard", "Standard"), ("daylight", "Daylight"),
+                                                    ("nvis", "NVIS Green"), ("night", "Night Red")]
+    private static let levels = [100, 70, 45, 25, 12, 6]
+    private static let accents = ["Cyan", "Violet", "Amber", "OD Green", "Coyote", "Ranger Green",
+                                  "Tan 499", "Safety Yellow", "White"]
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 8) {
+                Picker("Mode", selection: $mode) {
+                    ForEach(Self.modes, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: mode) { _, new in send("./aria display mode \(new)") }
+                Picker("Brightness", selection: $brightness) {
+                    ForEach(Self.levels, id: \.self) { Text("\($0)%").tag($0) }
+                }
+                .onChange(of: brightness) { _, new in send("./aria display brightness \(new)") }
+                Picker("Accent", selection: $accent) {
+                    ForEach(Self.accents, id: \.self) { Text($0).tag($0) }
+                }
+                .onChange(of: accent) { _, new in send("./aria display accent \(new)") }
+                Text("Night modes (NVIS Green, Night Red) keep their own brightness. Night Red is not NVG-compatible; use NVIS Green with night vision.")
+                    .font(.caption2).foregroundStyle(FinchTheme.textSecondary)
+                if let status { Text(status).font(.caption2).foregroundStyle(FinchTheme.textSecondary) }
+            }
+            .disabled(!app.aria.connection.state.isConnected)
+        } label: {
+            Text("HANDHELD DISPLAY").font(.system(size: 11, weight: .semibold, design: .monospaced))
+        }
+    }
+
+    private func send(_ command: String) {
+        Task {
+            do {
+                try await app.aria.client.omni(command)
+                status = "Sent: \(command.replacingOccurrences(of: "./aria display ", with: ""))"
+            } catch {
+                status = error.localizedDescription
+            }
+        }
+    }
+}
