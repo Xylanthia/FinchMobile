@@ -71,6 +71,14 @@ struct ARIADashboardView: View {
                 ScrollView {
                     VStack(spacing: 8) {
                         ARIADisplayHome()
+                        // Display mode (Standard / Daylight / NVIS Green / Night Red) + brightness
+                        // + accent. Changing the mode re-skins this whole app to match the handheld.
+                        VStack(alignment: .leading, spacing: 6) {
+                            ARIAHandheldDisplayCard()
+                        }
+                        .padding(10)
+                        .background(FinchCardBackground())
+                        .padding(.horizontal, 10)
                         if app.aria.connection.state.isConnected, let error = app.aria.lastError {
                             Text("Session update · \(error)")
                                 .font(FinchTheme.monoSmall).foregroundStyle(FinchTheme.textSecondary)

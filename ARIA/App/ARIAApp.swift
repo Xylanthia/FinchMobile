@@ -23,8 +23,14 @@ final class AppModel {
 struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
+    /// The handheld display mode this app last selected (set by ARIAHandheldDisplayCard).
+    /// Drives the whole app's palette so the phone matches the handheld's mode.
+    @AppStorage("aria.display.mode") private var displayMode = "standard"
 
     var body: some View {
+        // Re-skin to the active handheld display mode before building any child, then force a
+        // full subtree rebuild on change so every tab and view picks up the new palette.
+        let _ = FinchTheme.apply(displayMode)
         // Five-item footer mirroring the COM6 handheld: HOME / DEVICES / CAPTURE / TOOLS / MORE.
         TabView {
             ARIADashboardView()
@@ -38,6 +44,7 @@ struct RootView: View {
             NavigationStack { ARIASessionExportView() }
                 .tabItem { Label("MORE", systemImage: "ellipsis") }
         }
+        .id(displayMode)
         .tint(FinchTheme.accent)
         .background(FinchTheme.background.ignoresSafeArea())
         .task { app.aria.start() }

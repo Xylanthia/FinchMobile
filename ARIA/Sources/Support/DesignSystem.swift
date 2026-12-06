@@ -1,33 +1,88 @@
 import SwiftUI
 import UIKit
 
-/// Colours are the exact single source of truth from the COM6 handheld display
-/// (`aria_theme.h`, Standard palette): flat, dark, purple-accented. Legacy names
-/// (`cyan`, `cyanDim`, `secondaryAccent`, `surface`) are kept so the rest of the
-/// module still compiles, remapped onto the handheld roles.
+/// Runtime palette mirroring the COM6 handheld display modes (aria_display.cpp
+/// `kPalettes`). The whole app re-skins when the display mode changes — Standard,
+/// Daylight, NVIS Green and Night Red use the handheld's exact per-mode colours, so
+/// the phone matches whatever mode the handheld is in. Every colour is a computed
+/// read of `current`; `FinchTheme.apply(mode)` swaps the active palette and the root
+/// view rebuilds (see RootView). Legacy names (`cyan`, `cyanDim`, `secondaryAccent`,
+/// `surface`) are kept so the rest of the module still compiles.
 enum FinchTheme {
-    private static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color {
+    static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color {
         Color(red: r / 255, green: g / 255, blue: b / 255)
     }
-    static let background = rgb(10, 10, 12)      // #0A0A0C
-    static let surface = rgb(13, 10, 18)         // #0D0A12 card fill
-    static let card = surface
-    static let border = rgb(58, 16, 96)          // #3A1060 card border
-    static let divider = rgb(42, 16, 64)         // #2A1040
-    static let accent = rgb(176, 0, 255)         // #B000FF purple
-    static let link = rgb(192, 64, 255)          // #C040FF tab/link text
-    static let cyan = accent                     // legacy alias → handheld accent
-    static let cyanDim = accent.opacity(0.35)
-    static let secondaryAccent = link            // legacy alias → handheld link
-    static let textPrimary = Color.white
-    static let textSecondary = rgb(154, 138, 168) // #9A8AA8 secondary
-    static let muted = rgb(125, 106, 140)        // #7D6A8C
-    static let navGray = rgb(136, 136, 136)      // #888888 inactive nav
-    static let amber = rgb(245, 168, 0)          // #F5A800
-    static let alpr = rgb(208, 112, 255)         // #D070FF
-    static let ok = rgb(0, 224, 60)              // status green
-    static let danger = rgb(244, 20, 20)         // status red
-    static let warn = amber
+
+    struct Palette {
+        let background, surface, border, divider, accent, link: Color
+        let textPrimary, textSecondary, muted, navGray: Color
+        let amber, alpr, ok, danger: Color
+    }
+
+    // aria_theme.h Standard: #0A0A0C bg, #0D0A12 card, #3A1060 border, #B000FF accent.
+    static let standard = Palette(
+        background: rgb(10, 10, 12), surface: rgb(13, 10, 18), border: rgb(58, 16, 96),
+        divider: rgb(42, 16, 64), accent: rgb(176, 0, 255), link: rgb(192, 64, 255),
+        textPrimary: .white, textSecondary: rgb(154, 138, 168), muted: rgb(125, 106, 140),
+        navGray: rgb(136, 136, 136), amber: rgb(245, 168, 0), alpr: rgb(208, 112, 255),
+        ok: rgb(0, 255, 0), danger: rgb(255, 0, 0))
+
+    // High-contrast sunlight: black / white / safety-yellow accent.
+    static let daylight = Palette(
+        background: rgb(0, 0, 0), surface: rgb(24, 24, 24), border: rgb(110, 110, 110),
+        divider: rgb(80, 80, 80), accent: rgb(255, 210, 0), link: rgb(255, 210, 0),
+        textPrimary: rgb(255, 255, 255), textSecondary: rgb(200, 200, 200), muted: rgb(160, 160, 160),
+        navGray: rgb(170, 170, 170), amber: rgb(255, 191, 0), alpr: rgb(255, 120, 255),
+        ok: rgb(0, 230, 0), danger: rgb(255, 0, 0))
+
+    // MIL-STD-3009 NVIS Green A family: monochrome green, no red/blue/white light.
+    static let nvis = Palette(
+        background: rgb(0, 0, 0), surface: rgb(0, 14, 0), border: rgb(0, 90, 0),
+        divider: rgb(0, 60, 0), accent: rgb(110, 255, 100), link: rgb(130, 255, 120),
+        textPrimary: rgb(96, 255, 88), textSecondary: rgb(64, 190, 58), muted: rgb(44, 140, 40),
+        navGray: rgb(44, 140, 40), amber: rgb(120, 255, 110), alpr: rgb(110, 255, 100),
+        ok: rgb(76, 230, 70), danger: rgb(170, 255, 160))
+
+    // Night Red: low-level red to protect dark adaptation.
+    static let night = Palette(
+        background: rgb(0, 0, 0), surface: rgb(18, 0, 0), border: rgb(95, 0, 0),
+        divider: rgb(60, 0, 0), accent: rgb(210, 0, 0), link: rgb(255, 0, 0),
+        textPrimary: rgb(235, 0, 0), textSecondary: rgb(165, 0, 0), muted: rgb(125, 0, 0),
+        navGray: rgb(125, 0, 0), amber: rgb(220, 30, 0), alpr: rgb(200, 0, 0),
+        ok: rgb(150, 0, 0), danger: rgb(255, 0, 0))
+
+    static func palette(for mode: String) -> Palette {
+        switch mode.lowercased() {
+        case "daylight": return daylight
+        case "nvis", "nvis green", "green": return nvis
+        case "night", "night red", "red": return night
+        default: return standard
+        }
+    }
+
+    /// The active palette. Set by `apply(_:)`; read by every colour below.
+    private(set) static var current: Palette = standard
+    static func apply(_ mode: String) { current = palette(for: mode) }
+
+    static var background: Color { current.background }
+    static var surface: Color { current.surface }
+    static var card: Color { current.surface }
+    static var border: Color { current.border }
+    static var divider: Color { current.divider }
+    static var accent: Color { current.accent }
+    static var link: Color { current.link }
+    static var cyan: Color { current.accent }            // legacy alias → accent
+    static var cyanDim: Color { current.accent.opacity(0.35) }
+    static var secondaryAccent: Color { current.link }   // legacy alias → link
+    static var textPrimary: Color { current.textPrimary }
+    static var textSecondary: Color { current.textSecondary }
+    static var muted: Color { current.muted }
+    static var navGray: Color { current.navGray }
+    static var amber: Color { current.amber }
+    static var alpr: Color { current.alpr }
+    static var ok: Color { current.ok }
+    static var danger: Color { current.danger }
+    static var warn: Color { current.amber }
     static let mono: Font = .system(.body, design: .monospaced)
     static let monoSmall: Font = .system(.caption, design: .monospaced)
     static let monoTitle: Font = .system(.title3, design: .monospaced).weight(.semibold)

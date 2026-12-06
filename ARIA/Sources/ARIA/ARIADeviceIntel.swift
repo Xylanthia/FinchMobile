@@ -260,24 +260,28 @@ struct ARIAHandheldDisplayCard: View {
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 8) {
+                // Mode re-skins this app (and sends to the handheld when connected), so it stays
+                // enabled even offline — the phone matches the handheld's mode either way.
                 Picker("Mode", selection: $mode) {
                     ForEach(Self.modes, id: \.0) { Text($0.1).tag($0.0) }
                 }
                 .pickerStyle(.segmented)
-                .onChange(of: mode) { _, new in send("./aria display mode \(new)") }
-                Picker("Brightness", selection: $brightness) {
-                    ForEach(Self.levels, id: \.self) { Text("\($0)%").tag($0) }
+                .onChange(of: mode) { _, new in if app.aria.connection.state.isConnected { send("./aria display mode \(new)") } }
+                Group {
+                    Picker("Brightness", selection: $brightness) {
+                        ForEach(Self.levels, id: \.self) { Text("\($0)%").tag($0) }
+                    }
+                    .onChange(of: brightness) { _, new in send("./aria display brightness \(new)") }
+                    Picker("Accent", selection: $accent) {
+                        ForEach(Self.accents, id: \.self) { Text($0).tag($0) }
+                    }
+                    .onChange(of: accent) { _, new in send("./aria display accent \(new)") }
                 }
-                .onChange(of: brightness) { _, new in send("./aria display brightness \(new)") }
-                Picker("Accent", selection: $accent) {
-                    ForEach(Self.accents, id: \.self) { Text($0).tag($0) }
-                }
-                .onChange(of: accent) { _, new in send("./aria display accent \(new)") }
-                Text("Night modes (NVIS Green, Night Red) keep their own brightness. Night Red is not NVG-compatible; use NVIS Green with night vision.")
+                .disabled(!app.aria.connection.state.isConnected)
+                Text("Mode (Standard / Daylight / NVIS Green / Night Red) recolors this app to match the handheld. Night modes keep their own brightness; Night Red is not NVG-compatible — use NVIS Green with night vision.")
                     .font(.caption2).foregroundStyle(FinchTheme.textSecondary)
                 if let status { Text(status).font(.caption2).foregroundStyle(FinchTheme.textSecondary) }
             }
-            .disabled(!app.aria.connection.state.isConnected)
         } label: {
             Text("HANDHELD DISPLAY").font(.system(size: 11, weight: .semibold, design: .monospaced))
         }
