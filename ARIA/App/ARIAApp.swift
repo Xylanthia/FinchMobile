@@ -25,17 +25,20 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        // Five-item footer mirroring the COM6 handheld: HOME / DEVICES / CAPTURE / TOOLS / MORE.
         TabView {
             ARIADashboardView()
-                .tabItem { Label("Overview", systemImage: "dot.radiowaves.left.and.right") }
+                .tabItem { Label("HOME", systemImage: "house") }
             NavigationStack { ARIAFramesView() }
-                .tabItem { Label("Frames", systemImage: "list.bullet.rectangle") }
+                .tabItem { Label("DEVICES", systemImage: "dot.radiowaves.left.and.right") }
+            NavigationStack { ARIASubGHzView() }
+                .tabItem { Label("CAPTURE", systemImage: "waveform") }
             NavigationStack { ARIAControlsView() }
-                .tabItem { Label("Controls", systemImage: "slider.horizontal.3") }
+                .tabItem { Label("TOOLS", systemImage: "slider.horizontal.3") }
             NavigationStack { ARIASessionExportView() }
-                .tabItem { Label("Export", systemImage: "square.and.arrow.up") }
+                .tabItem { Label("MORE", systemImage: "ellipsis") }
         }
-        .tint(FinchTheme.cyan)
+        .tint(FinchTheme.accent)
         .background(FinchTheme.background.ignoresSafeArea())
         .task { app.aria.start() }
         .onChange(of: scenePhase) { _, phase in

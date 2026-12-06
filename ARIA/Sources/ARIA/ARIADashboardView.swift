@@ -7,7 +7,11 @@ struct ARIAHeader: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text("ARIA").font(.title2.bold()).tracking(3)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("ARIA").font(.title2.bold()).tracking(2)
+                Text("RECON").font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(FinchTheme.muted)
+            }
             Spacer(minLength: 0)
             Button { showJoin = true } label: {
                 VStack(spacing: 4) {
@@ -58,59 +62,32 @@ struct ARIAHeader: View {
 
 struct ARIADashboardView: View {
     @Environment(AppModel.self) private var app
-    private let bands = ["Overview", "Wi-Fi", "Sub-GHz", "BLE", "UAS", "Frames"]
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 8) {
                 ARIAHeader()
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(bands, id: \.self) { band in
-                            if band == "Overview" {
-                                Text(band).padding(.horizontal, 14).padding(.vertical, 8)
-                                    .background(Capsule().stroke(FinchTheme.cyan, lineWidth: 1.5))
-                                    .shadow(color: FinchTheme.cyan.opacity(0.5), radius: 5)
-                            } else {
-                                NavigationLink { destination(band) } label: {
-                                    Text(band).padding(.horizontal, 14).padding(.vertical, 8)
-                                }
-                            }
+                // Handheld Home: OPSEC pill, Overview tab row, and the CLOSEST / TYPE columns.
+                ScrollView {
+                    VStack(spacing: 8) {
+                        ARIADisplayHome()
+                        if app.aria.connection.state.isConnected, let error = app.aria.lastError {
+                            Text("Session update · \(error)")
+                                .font(FinchTheme.monoSmall).foregroundStyle(FinchTheme.textSecondary)
+                                .lineLimit(2).padding(.horizontal, 10)
                         }
-                    }.font(.subheadline).padding(.horizontal)
-                }
-                // Overview fits one screen: the page is pinned to the visible height and the
-                // radar shrinks to whatever space the counts leave. The ScrollView stays only
-                // for pull-to-refresh.
-                GeometryReader { proxy in
-                    ScrollView {
-                        VStack(spacing: 6) {
-                            ARIARadarPanel()
-                            if !app.aria.connection.state.isConnected {
-                                Text("Join ARIA-Setup Wi-Fi to view live devices.")
-                                    .font(FinchTheme.monoSmall).foregroundStyle(FinchTheme.textSecondary)
-                            } else if let error = app.aria.lastError {
-                                Text("Session update · \(error)").font(FinchTheme.monoSmall).lineLimit(2)
-                            }
-                        }
-                        .padding(.horizontal).padding(.bottom, 8)
-                        .frame(height: proxy.size.height)
+                        Text("Captures from this boot. Device types use the handheld's classification pipeline; unclassified devices remain in Wi-Fi and BLE.")
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(FinchTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 10)
                     }
-                    .refreshable { await app.aria.refresh() }
+                    .padding(.vertical, 8)
                 }
+                .refreshable { await app.aria.refresh() }
             }
             .background(FinchTheme.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-        }
-    }
-
-    @ViewBuilder private func destination(_ band: String) -> some View {
-        switch band {
-        case "Wi-Fi": ARIAWiFiView()
-        case "Sub-GHz": ARIASubGHzView()
-        case "BLE": ARIABLEView()
-        case "Frames": ARIAFramesView()
-        default: ARIAUASView()
         }
     }
 }
