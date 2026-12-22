@@ -4,6 +4,12 @@ import SwiftUI
 struct ARIAApp: App {
     @State private var app = AppModel()
 
+    init() {
+        // Ask for local-notification permission up front so high-value targets
+        // (ALPR / Body Cam / Drone) on the live stream can alert the operator in the background.
+        ARIANotifications.shared.requestAuthorization()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

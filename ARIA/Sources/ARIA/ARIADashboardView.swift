@@ -79,6 +79,22 @@ struct ARIADashboardView: View {
                         .padding(10)
                         .background(FinchCardBackground())
                         .padding(.horizontal, 10)
+                        // Live push feed over /ws (pushes new devices; no bulk roster pull).
+                        NavigationLink {
+                            ARIALiveStreamView()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "dot.radiowaves.left.and.right")
+                                Text("Start Live Stream").font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(FinchTheme.muted)
+                            }
+                            .foregroundStyle(FinchTheme.accent)
+                            .padding(12)
+                            .frame(maxWidth: .infinity)
+                            .background(FinchCardBackground())
+                        }
+                        .padding(.horizontal, 10)
                         if app.aria.connection.state.isConnected, let error = app.aria.lastError {
                             Text("Session update · \(error)")
                                 .font(FinchTheme.monoSmall).foregroundStyle(FinchTheme.textSecondary)
