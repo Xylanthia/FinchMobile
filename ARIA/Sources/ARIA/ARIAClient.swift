@@ -126,9 +126,13 @@ final class ARIAClient {
             while response == nil {
                 do {
                     response = try ARIAJSONResponse.object(try await getData(path), endpoint: path)
-                } catch let f as Failure where f.statusCode == 503 && attempt < Self.busyRetryLimit {
+                } catch let f as Failure where (f.statusCode == 503 || f.statusCode == nil) && attempt < Self.busyRetryLimit {
+                    // 503 = handheld busy / low on memory. statusCode == nil = a transient
+                    // network drop over the AP (timeout, connection lost). Both retry the SAME
+                    // page so a flaky link can't abort the whole sweep — which previously left
+                    // the roster capped at whatever pages loaded before the drop (~100 = 2 pages).
                     attempt += 1
-                    try await Task.sleep(nanoseconds: 2_000_000_000)
+                    try await Task.sleep(nanoseconds: f.statusCode == 503 ? 2_000_000_000 : 1_000_000_000)
                 }
             }
             guard let body = response, let rows = body["devices"] as? [[String: Any]] else {
