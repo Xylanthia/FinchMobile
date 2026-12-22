@@ -62,17 +62,62 @@ enum FinchTheme {
 
     /// The active palette. Set by `apply(_:)`; read by every colour below.
     private(set) static var current: Palette = standard
-    static func apply(_ mode: String) { current = palette(for: mode) }
+    /// Operator accent; like aria_display.cpp applyPalette(), only Standard uses it.
+    private(set) static var userAccent: Color?
+
+    /// The handheld's accent presets (aria_display.cpp `kAccents`) plus its default purple.
+    static let accentPresets: [(name: String, color: Color)] = [
+        ("ARIA Purple", rgb(176, 0, 255)), ("Cyan", rgb(0, 255, 255)), ("Violet", rgb(165, 170, 255)),
+        ("Amber", rgb(245, 168, 0)), ("OD Green", rgb(120, 134, 60)), ("Coyote", rgb(155, 125, 85)),
+        ("Ranger Green", rgb(95, 110, 70)), ("Tan 499", rgb(170, 145, 105)),
+        ("Safety Yellow", rgb(255, 210, 0)), ("White", rgb(255, 255, 255)),
+    ]
+
+    /// Standard is the `palette(for:)` fallback: anything not Daylight / NVIS / Night.
+    static func isStandardMode(_ mode: String) -> Bool {
+        !["daylight", "nvis", "nvis green", "green", "night", "night red", "red"].contains(mode.lowercased())
+    }
+
+    static func apply(_ mode: String, accent: String = "ARIA Purple") {
+        let base = palette(for: mode)
+        userAccent = isStandardMode(mode) ? accentPresets.first { $0.name == accent }?.color : nil
+        current = base
+        styleSystemBars()
+    }
+
+    /// UIKit chrome (tab bar, nav bar) doesn't read SwiftUI colours; restyle it per palette.
+    private static func styleSystemBars() {
+        let bg = UIColor(current.background), sel = UIColor(accent), off = UIColor(current.navGray)
+        let tab = UITabBarAppearance()
+        tab.configureWithOpaqueBackground()
+        tab.backgroundColor = bg
+        for item in [tab.stackedLayoutAppearance, tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
+            item.normal.iconColor = off
+            item.normal.titleTextAttributes = [.foregroundColor: off]
+            item.selected.iconColor = sel
+            item.selected.titleTextAttributes = [.foregroundColor: sel]
+        }
+        UITabBar.appearance().standardAppearance = tab
+        UITabBar.appearance().scrollEdgeAppearance = tab
+        let nav = UINavigationBarAppearance()
+        nav.configureWithOpaqueBackground()
+        nav.backgroundColor = bg
+        nav.titleTextAttributes = [.foregroundColor: UIColor(current.textPrimary)]
+        nav.largeTitleTextAttributes = [.foregroundColor: UIColor(current.textPrimary)]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UINavigationBar.appearance().compactAppearance = nav
+    }
 
     static var background: Color { current.background }
     static var surface: Color { current.surface }
     static var card: Color { current.surface }
     static var border: Color { current.border }
     static var divider: Color { current.divider }
-    static var accent: Color { current.accent }
+    static var accent: Color { userAccent ?? current.accent }
     static var link: Color { current.link }
-    static var cyan: Color { current.accent }            // legacy alias → accent
-    static var cyanDim: Color { current.accent.opacity(0.35) }
+    static var cyan: Color { accent }            // legacy alias → accent
+    static var cyanDim: Color { accent.opacity(0.35) }
     static var secondaryAccent: Color { current.link }   // legacy alias → link
     static var textPrimary: Color { current.textPrimary }
     static var textSecondary: Color { current.textSecondary }
